@@ -1,0 +1,2608 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+    <meta charset="UTF-8">
+    <title>レーザー加工シミュレーター</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background: #0d1117; }
+
+        #panel-left {
+            position: absolute; top: 16px; left: 16px;
+            color: #e6edf3;
+            background: rgba(13,17,23,0.90);
+            padding: 16px 18px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.1);
+            width: 222px;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+            user-select: none; z-index: 10;
+        }
+        #panel-left h2 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #58a6ff; white-space: nowrap; }
+        .sub { font-size: 10px; color: #6e7681; margin: 0 0 12px; }
+
+        .coord-box {
+            background: rgba(0,0,0,0.4);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 6px; padding: 9px 12px; margin-bottom: 10px;
+            font-family: 'Courier New', monospace;
+        }
+        .crow { display:flex; justify-content:space-between; align-items:center; font-size:12px; margin:3px 0; }
+        .clabel { color:#6e7681; }
+        .cval { color:#58a6ff; font-weight:bold; }
+        .cval.on  { color:#ff4d4d; }
+        .cval.off { color:#3fb950; }
+
+        .status-bar { display:flex; align-items:center; gap:7px; font-size:11px; margin-top:8px; color:#8b949e; }
+        .dot { width:7px; height:7px; border-radius:50%; background:#3fb950; flex-shrink:0; transition:background .3s; }
+        .dot.active { background:#ff4d4d; animation:blink .4s infinite alternate; }
+        .dot.moving { background:#ffa500; animation:blink .7s infinite alternate; }
+        @keyframes blink { to { opacity:.2; } }
+
+        .pbar-wrap { height:3px; background:rgba(0,0,0,0.4); border-radius:3px; margin-top:8px; overflow:hidden; }
+        #pbar { height:100%; width:0%; background:#58a6ff; transition:width .05s; border-radius:3px; }
+
+        .speed-box {
+            margin-top:12px;
+            background:rgba(0,0,0,0.4);
+            border:1px solid rgba(255,255,255,0.07);
+            border-radius:6px; padding:9px 12px;
+        }
+        .speed-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+        .speed-label { color:#6e7681; font-size:11px; }
+        .speed-val { color:#ffa500; font-size:13px; font-weight:bold; font-family:'Courier New',monospace; }
+        #speed-slider {
+            width:100%; -webkit-appearance:none; appearance:none;
+            height:4px; border-radius:2px; outline:none; cursor:pointer;
+            background: linear-gradient(to right, #ffa500 0%, #ffa500 1%, #21262d 1%);
+        }
+        #speed-slider::-webkit-slider-thumb {
+            -webkit-appearance:none; width:14px; height:14px;
+            border-radius:50%; background:#ffa500; cursor:pointer;
+            box-shadow:0 0 4px rgba(255,165,0,0.5);
+        }
+        .speed-ticks { display:flex; justify-content:space-between; margin-top:4px; color:#484f58; font-size:9px; }
+
+        .profile-bar { margin-bottom:8px; }
+        .profile-bar select {
+            width:100%; padding:5px 8px; background:#161b22;
+            border:1px solid #30363d; border-radius:6px;
+            color:#e6edf3; font-size:12px; cursor:pointer;
+        }
+        .profile-bar select:focus { outline:none; border-color:#58a6ff; }
+
+        #btn-3d {
+            display:none; position:absolute; bottom:46px; left:50%; transform:translateX(-50%);
+            background:#238636; color:#fff; border:1px solid #2ea043;
+            padding:8px 22px; border-radius:6px; font-size:13px; font-weight:600;
+            cursor:pointer; z-index:10; white-space:nowrap; transition:background .2s;
+        }
+        #btn-3d:hover { background:#2ea043; }
+
+        #panel-right {
+            position: absolute; top: 16px; right: 16px;
+            color: #e6edf3;
+            background: rgba(13,17,23,0.90);
+            padding: 16px 18px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.1);
+            width: 260px;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+        #panel-right h2 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: #58a6ff; }
+
+        #gcode-input {
+            width: 100%; height: 240px;
+            background: #010409; color: #79c0ff;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 6px; padding: 10px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px; line-height: 1.7;
+            resize: none; outline: none;
+        }
+        #gcode-input:focus { border-color: #58a6ff; }
+        #gcode-viewer {
+            display:none; width:100%; height:240px;
+            background:#010409; border:1px solid rgba(255,255,255,0.1);
+            border-radius:6px; overflow-y:auto;
+            font-family:'Courier New',monospace; font-size:12px; line-height:1.7;
+        }
+        .gv-line {
+            display:flex; align-items:baseline; padding:0 8px;
+            white-space:pre; border-left:3px solid transparent;
+        }
+        .gv-line.gv-active {
+            background:rgba(63,185,80,0.15);
+            border-left-color:#3fb950;
+        }
+        .gv-num {
+            color:#484f58; user-select:none; min-width:32px;
+            text-align:right; padding-right:10px; flex-shrink:0;
+        }
+        .gv-line.gv-active .gv-num { color:#3fb950; }
+        .gv-code { color:#79c0ff; flex:1; }
+
+        .size-box {
+            background:rgba(0,0,0,0.4);
+            border:1px solid rgba(255,255,255,0.07);
+            border-radius:6px; padding:9px 12px; margin-bottom:10px;
+        }
+        .size-box-title { font-size:10px; color:#6e7681; margin-bottom:7px; }
+        /* 加工原点 */
+        .origin-box { background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.07); border-radius:6px; padding:9px 12px; margin-bottom:10px; }
+        .origin-grid { display:grid; grid-template-columns:repeat(3,28px); grid-template-rows:repeat(3,28px); gap:4px; }
+        .origin-cell { width:28px; height:28px; border-radius:4px; border:1px solid rgba(255,255,255,0.12); background:rgba(255,255,255,0.04); cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:10px; color:#8b949e; transition:background .15s, border-color .15s; }
+        .origin-cell:hover { background:rgba(88,166,255,0.15); border-color:rgba(88,166,255,0.4); }
+        .origin-cell.active { background:rgba(88,166,255,0.25); border-color:#58a6ff; color:#58a6ff; }
+        .origin-cell.empty { cursor:default; background:transparent; border-color:transparent; }
+        .origin-custom { display:flex; align-items:center; gap:5px; margin-top:8px; }
+        .origin-custom input { width:60px; background:#0d1117; border:1px solid rgba(255,255,255,0.15); color:#e6edf3; font-size:11px; padding:3px 5px; border-radius:4px; text-align:right; }
+        .origin-custom input:focus { outline:none; border-color:#58a6ff; }
+        .origin-custom .lbl { color:#6e7681; font-size:11px; width:12px; }
+        .size-row { display:flex; align-items:center; gap:6px; }
+        .size-row label { color:#6e7681; font-size:11px; width:14px; }
+        .shape-row { display:flex; gap:12px; margin-bottom:8px; }
+        .shape-opt { display:flex; align-items:center; gap:4px; font-size:11px; color:#8b949e; cursor:pointer; }
+        .shape-opt input[type=radio] { accent-color:#58a6ff; cursor:pointer; margin:0; }
+        .shape-opt:has(input:checked) { color:#e6edf3; }
+        .size-input {
+            width:64px; background:#010409; color:#58a6ff;
+            border:1px solid rgba(255,255,255,0.12); border-radius:4px;
+            padding:3px 6px; font-family:'Courier New',monospace;
+            font-size:12px; font-weight:bold; text-align:right; outline:none;
+        }
+        .size-input::-webkit-inner-spin-button,
+        .size-input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+        .size-input { -moz-appearance:textfield; }
+        .size-input:focus { border-color:#58a6ff; }
+        .size-unit { color:#6e7681; font-size:11px; }
+        .size-sep { color:#484f58; font-size:11px; flex:1; text-align:center; }
+
+        .btn-row { display:flex; gap:8px; margin-top:10px; }
+        .btn {
+            flex:1; border:none; border-radius:6px; padding:8px 6px;
+            font-size:12px; font-weight:600; cursor:pointer; transition:all .2s;
+        }
+        .btn-run  { background:#238636; color:#fff; border:1px solid #2ea043; }
+        .btn-run:hover { background:#2ea043; }
+        .btn-run:disabled { background:#21262d; border-color:#30363d; color:#484f58; cursor:not-allowed; }
+        .btn-reset { background:#21262d; color:#8b949e; border:1px solid #30363d; }
+        .btn-reset:hover { background:#30363d; color:#e6edf3; }
+        .btn-file  { background:#0d1117; color:#8b949e; border:1px solid #30363d; }
+        .btn-file:hover { background:#21262d; color:#e6edf3; border-color:#58a6ff; }
+        .btn-row-file { display:flex; gap:8px; margin-top:6px; }
+        .btn-row-file .btn { font-size:11px; }
+
+        /* ---- サブプログラム ---- */
+        .sub-box { background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07);
+                   border-radius:6px; padding:7px 10px; margin-top:8px; }
+        .sub-box-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:5px; }
+        .sub-box-title  { font-size:10px; color:#6e7681; }
+        .btn-sub-add    { background:none; border:1px solid rgba(255,255,255,0.12); border-radius:4px;
+                          color:#8b949e; font-size:11px; cursor:pointer; padding:1px 7px; }
+        .btn-sub-add:hover { color:#e6edf3; border-color:#58a6ff; }
+        .btn-sub-add:disabled { opacity:.35; cursor:not-allowed; }
+        .sub-item { display:flex; align-items:center; gap:5px;
+                    padding:3px 0; border-bottom:1px solid rgba(255,255,255,0.04); }
+        .sub-item:last-child { border-bottom:none; }
+        .sub-onum { font-size:11px; color:#58a6ff; font-family:'Courier New',monospace;
+                    width:46px; flex-shrink:0; }
+        .sub-fname { font-size:10px; color:#8b949e; flex:1; overflow:hidden;
+                     text-overflow:ellipsis; white-space:nowrap; }
+        .sub-del  { background:none; border:none; color:#484f58; cursor:pointer;
+                    font-size:13px; padding:0 2px; line-height:1; flex-shrink:0; }
+        .sub-del:hover { color:#f85149; }
+        #sub-empty { font-size:10px; color:#484f58; text-align:center; padding:4px 0; }
+
+        .gcode-info {
+            margin-top:10px;
+            background:rgba(0,0,0,0.35);
+            border:1px solid rgba(255,255,255,0.07);
+            border-radius:6px; padding:8px 10px;
+            font-size:11px; color:#8b949e; line-height:1.8;
+        }
+        .gcode-info span { color:#e6edf3; font-family:'Courier New',monospace; }
+        #current-line { color:#ffa500; }
+
+        #error-msg {
+            display:none; margin-top:8px;
+            background:rgba(255,77,77,0.15); border:1px solid rgba(255,77,77,0.3);
+            border-radius:6px; padding:7px 10px; font-size:11px; color:#ff7070;
+        }
+
+        /* ---- 設定ボタン ---- */
+        #btn-settings {
+            background:none; border:1px solid rgba(255,255,255,0.12); border-radius:6px;
+            color:#8b949e; font-size:15px; cursor:pointer;
+            padding:3px 8px; transition:all .2s; line-height:1.4;
+        }
+        #btn-settings:hover { color:#e6edf3; border-color:rgba(255,255,255,0.3); }
+        #btn-help {
+            background:none; border:1px solid rgba(255,255,255,0.12); border-radius:6px;
+            color:#8b949e; font-size:13px; font-weight:700; cursor:pointer;
+            padding:3px 8px; transition:all .2s; line-height:1.4;
+        }
+        #btn-help:hover { color:#ffd700; border-color:rgba(255,215,0,0.4); }
+        .panel-right-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:2px; }
+        .panel-right-header-btns { display:flex; gap:6px; align-items:center; }
+
+        /* ---- ヘルプダイアログ ---- */
+        #help-overlay {
+            display:none; position:fixed; inset:0;
+            background:rgba(0,0,0,0.72); z-index:200;
+            align-items:center; justify-content:center;
+        }
+        #help-overlay.open { display:flex; }
+        #help-dialog {
+            background:#161b22; border:1px solid rgba(255,255,255,0.12);
+            border-radius:12px; width:680px; max-height:88vh;
+            display:flex; flex-direction:column;
+            box-shadow:0 20px 60px rgba(0,0,0,0.8); color:#e6edf3;
+        }
+        .help-header {
+            display:flex; align-items:center; justify-content:space-between;
+            padding:16px 22px 12px; border-bottom:1px solid rgba(255,255,255,0.08);
+            flex-shrink:0;
+        }
+        .help-header h3 { margin:0; font-size:16px; font-weight:700; color:#ffd700; }
+        .help-body { padding:0; overflow-y:auto; flex:1; }
+        .help-section { border-bottom:1px solid rgba(255,255,255,0.06); }
+        .help-section:last-child { border-bottom:none; }
+        .help-sec-hdr {
+            display:flex; align-items:center; justify-content:space-between;
+            padding:12px 22px; cursor:pointer; user-select:none;
+            transition:background .15s;
+        }
+        .help-sec-hdr:hover { background:rgba(255,255,255,0.03); }
+        .help-sec-title {
+            font-size:13px; font-weight:600; color:#58a6ff;
+            display:flex; align-items:center; gap:8px;
+        }
+        .help-sec-icon { font-size:15px; }
+        .help-sec-arrow { color:#484f58; font-size:12px; transition:transform .2s; }
+        .help-sec-hdr.open .help-sec-arrow { transform:rotate(90deg); }
+        .help-sec-body { display:none; padding:4px 22px 14px 22px; }
+        .help-sec-body.open { display:block; }
+        .help-p { font-size:12px; color:#8b949e; line-height:1.8; margin:4px 0; }
+        .help-p b { color:#e6edf3; }
+        .help-p code { color:#ffa500; background:rgba(255,165,0,0.08); padding:1px 5px; border-radius:3px; font-family:'Courier New',monospace; font-size:11px; }
+        .help-table { width:100%; border-collapse:collapse; font-size:11px; margin:6px 0; }
+        .help-table th { color:#6e7681; font-weight:600; padding:5px 8px; border-bottom:1px solid rgba(255,255,255,0.08); text-align:left; }
+        .help-table td { padding:4px 8px; border-bottom:1px solid rgba(255,255,255,0.04); color:#8b949e; }
+        .help-table tr:last-child td { border-bottom:none; }
+        .help-table td:first-child { color:#79c0ff; font-family:'Courier New',monospace; }
+        .help-ul { margin:5px 0 5px 18px; padding:0; font-size:12px; color:#8b949e; line-height:1.9; }
+        .help-ul li b { color:#e6edf3; }
+        .help-ul li code { color:#ffa500; background:rgba(255,165,0,0.08); padding:1px 4px; border-radius:3px; font-family:'Courier New',monospace; font-size:11px; }
+        .help-tag { display:inline-block; background:rgba(88,166,255,0.12); color:#58a6ff; border:1px solid rgba(88,166,255,0.3); border-radius:10px; font-size:10px; padding:1px 7px; margin-right:4px; }
+
+        /* ---- 設定ダイアログ ---- */
+        #settings-overlay {
+            display:none; position:fixed; inset:0;
+            background:rgba(0,0,0,0.65); z-index:100;
+            align-items:center; justify-content:center;
+        }
+        #settings-overlay.open { display:flex; }
+        #settings-dialog {
+            background:#161b22; border:1px solid rgba(255,255,255,0.12);
+            border-radius:12px; width:560px; max-height:85vh;
+            display:flex; flex-direction:column;
+            box-shadow:0 20px 60px rgba(0,0,0,0.7); color:#e6edf3;
+        }
+        .dlg-header {
+            display:flex; align-items:center; justify-content:space-between;
+            padding:16px 20px 12px; border-bottom:1px solid rgba(255,255,255,0.08);
+        }
+        .dlg-header h3 { margin:0; font-size:15px; font-weight:600; color:#58a6ff; }
+        .dlg-close {
+            background:none; border:none; color:#6e7681; font-size:18px;
+            cursor:pointer; padding:0 4px; line-height:1;
+        }
+        .dlg-close:hover { color:#e6edf3; }
+        .dlg-tabs {
+            display:flex; gap:4px; padding:12px 20px 0;
+            border-bottom:1px solid rgba(255,255,255,0.08);
+        }
+        .dlg-tab {
+            background:none; border:none; border-bottom:2px solid transparent;
+            color:#6e7681; font-size:13px; font-weight:600; padding:6px 14px 10px;
+            cursor:pointer; transition:all .2s; margin-bottom:-1px;
+        }
+        .dlg-tab.active { color:#58a6ff; border-bottom-color:#58a6ff; }
+        .dlg-tab:hover:not(.active) { color:#e6edf3; }
+        .dlg-body { padding:16px 20px; overflow-y:auto; flex:1; }
+
+        /* Mコードテーブル */
+        .params-table { width:100%; border-collapse:collapse; font-size:12px; }
+        .params-table th {
+            text-align:left; padding:6px 8px; color:#6e7681; font-weight:600;
+            border-bottom:1px solid rgba(255,255,255,0.08); font-size:11px;
+        }
+        .params-table td { padding:5px 6px; border-bottom:1px solid rgba(255,255,255,0.04); }
+        .params-table tr:last-child td { border-bottom:none; }
+        .p-num {
+            width:64px; background:#010409; color:#79c0ff;
+            border:1px solid rgba(255,255,255,0.1); border-radius:4px;
+            padding:4px 6px; font-family:'Courier New',monospace; font-size:12px;
+            text-align:right; outline:none; width:56px;
+        }
+        .p-num:focus { border-color:#58a6ff; }
+        .p-num::-webkit-inner-spin-button,
+        .p-num::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+        .p-num { -moz-appearance:textfield; }
+        .p-sel {
+            background:#0d1117; color:#e6edf3;
+            border:1px solid rgba(255,255,255,0.1); border-radius:4px;
+            padding:4px 6px; font-size:12px; outline:none; width:100%;
+        }
+        .p-sel:focus { border-color:#58a6ff; }
+        .p-memo {
+            background:#010409; color:#8b949e;
+            border:1px solid rgba(255,255,255,0.07); border-radius:4px;
+            padding:4px 6px; font-size:11px; outline:none; width:100%;
+        }
+        .p-memo:focus { border-color:rgba(255,255,255,0.2); }
+        .p-unit { color:#484f58; font-size:11px; padding-left:2px; }
+
+        /* 軸設定テーブル */
+        .axis-label { color:#ffa500; font-weight:bold; font-family:'Courier New',monospace; }
+
+        .dlg-footer {
+            display:flex; justify-content:flex-end; gap:8px;
+            padding:12px 20px; border-top:1px solid rgba(255,255,255,0.08);
+        }
+        .dlg-btn {
+            border:none; border-radius:6px; padding:8px 18px;
+            font-size:13px; font-weight:600; cursor:pointer; transition:all .2s;
+        }
+        .dlg-btn-apply  { background:#238636; color:#fff; border:1px solid #2ea043; }
+        .dlg-btn-apply:hover  { background:#2ea043; }
+        .dlg-btn-cancel { background:#21262d; color:#8b949e; border:1px solid #30363d; }
+        .dlg-btn-cancel:hover { background:#30363d; color:#e6edf3; }
+        /* ---- プロファイルリスト ---- */
+        .profile-item { display:flex; align-items:center; gap:6px;
+            padding:5px 4px; border-bottom:1px solid rgba(255,255,255,0.05); }
+        .profile-item:last-child { border-bottom:none; }
+        .profile-item-name { flex:1; font-size:12px; color:#e6edf3; }
+        .profile-load { background:#21262d; border:1px solid #30363d; color:#58a6ff;
+            border-radius:4px; font-size:11px; padding:2px 8px; cursor:pointer; }
+        .profile-load:hover { background:#30363d; }
+        .profile-del  { background:none; border:none; color:#484f58;
+            font-size:13px; cursor:pointer; padding:0 3px; }
+        .profile-del:hover { color:#f85149; }
+        .profile-empty { font-size:11px; color:#484f58; text-align:center; padding:10px 0; }
+
+        .dir-toggle {
+            background:#21262d; border:1px solid #30363d; color:#8b949e;
+            border-radius:4px; padding:3px 8px; font-size:11px; cursor:pointer;
+            width:74px; text-align:center; transition:all .2s;
+        }
+        .dir-toggle:hover { border-color:#58a6ff; color:#e6edf3; }
+        .dir-toggle.inverted { background:#2d1b0e; border-color:#d29922; color:#d29922; }
+
+        .legend {
+            position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+            color:#6e7681; font-size:10px;
+            background:rgba(13,17,23,0.75);
+            padding:5px 12px; border-radius:6px;
+            border:1px solid rgba(255,255,255,0.06);
+            white-space:nowrap; z-index:10; pointer-events:none;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+<div id="panel-left">
+    <h2>レーザー加工シミュレーター</h2>
+    <p class="sub">テーブル駆動型 ／ 加工エリア 200×200 mm</p>
+    <div class="profile-bar">
+        <select id="profile-select" onchange="onProfileSelect(this.value)"><option value="">— マシン選択 —</option><option value="SL">SL</option><option value="SL2">SL2</option></select>
+    </div>
+    <div class="coord-box">
+        <div class="crow"><span class="clabel">X</span><span class="cval" id="pos-x">  0.00 mm</span></div>
+        <div class="crow"><span class="clabel">Y</span><span class="cval" id="pos-y">  0.00 mm</span></div>
+        <div class="crow" style="margin-top:5px;border-top:1px solid rgba(255,255,255,0.06);padding-top:5px;">
+            <span class="clabel">レーザー</span>
+            <span class="cval off" id="laser-status">OFF</span>
+        </div>
+        <div class="crow">
+            <span class="clabel">送り速度</span>
+            <span class="cval" id="feed-disp">— mm/min</span>
+        </div>
+    </div>
+    <div class="pbar-wrap"><div id="pbar"></div></div>
+    <div class="status-bar">
+        <div class="dot" id="dot"></div>
+        <span id="status-text">待機中</span>
+    </div>
+    <div class="speed-box">
+        <div class="speed-header">
+            <span class="speed-label">再生速度</span>
+            <span class="speed-val" id="speed-disp">×1</span>
+        </div>
+        <input type="range" id="speed-slider" min="0" max="100" step="1" value="0" style="background: linear-gradient(to right, rgb(255, 165, 0) 0%, rgb(255, 165, 0) 0%, rgb(33, 38, 45) 0%);">
+        <div class="speed-ticks"><span>×1</span><span>×10</span><span>×25</span><span>×50</span><span>×100</span></div>
+    </div>
+</div>
+
+<div id="panel-right">
+    <div class="panel-right-header">
+        <h2 style="margin:0;">Gコード入力</h2>
+        <div class="panel-right-header-btns">
+            <button id="btn-help" title="ヘルプ・マニュアル" onclick="openHelp()">? ヘルプ</button>
+            <button id="btn-settings" title="パラメータ設定" onclick="openSettings()">⚙ 設定</button>
+        </div>
+    </div>
+    <p class="sub">G00=早送り（レーザーOFF）　G01=切断（レーザーON）</p>
+    <div class="size-box">
+        <div class="size-box-title">基板形状・サイズ</div>
+        <div class="shape-row">
+            <label class="shape-opt"><input type="radio" name="board-shape" value="rect" checked="" onchange="onShapeChange()"> □ 四角</label>
+            <label class="shape-opt"><input type="radio" name="board-shape" value="circle" onchange="onShapeChange()"> ○ 円形</label>
+        </div>
+        <div id="size-rect" class="size-row">
+            <label>X</label>
+            <input type="number" class="size-input" id="work-x" value="200" min="1" max="400" step="1">
+            <span class="size-unit">mm</span>
+            <span class="size-sep">×</span>
+            <label>Y</label>
+            <input type="number" class="size-input" id="work-y" value="200" min="1" max="400" step="1">
+            <span class="size-unit">mm</span>
+        </div>
+        <div id="size-circle" class="size-row" style="display:none">
+            <label style="width:auto;margin-right:2px;">φ</label>
+            <input type="number" class="size-input" id="work-dia" value="200" min="1" max="400" step="1">
+            <span class="size-unit">mm</span>
+        </div>
+        <div class="size-row" style="margin-top:6px">
+            <label style="width:auto;margin-right:4px;color:#8b949e;">T</label>
+            <input type="number" class="size-input" id="work-t" value="1.8" min="0.1" max="50" step="0.1" style="width:56px">
+            <span class="size-unit">mm</span>
+            <span style="font-size:10px;color:#484f58;margin-left:6px">板厚</span>
+        </div>
+    </div>
+    <div class="origin-box">
+      <div class="size-box-title">加工原点（G-code X0 Y0 の位置）</div>
+      <div style="display:flex;align-items:flex-start;gap:12px;">
+        <div class="origin-grid">
+          <button class="origin-cell" id="op-ul" onclick="selectOriginPreset('ul')" title="左上">◤</button>
+          <div class="origin-cell empty"></div>
+          <button class="origin-cell" id="op-ur" onclick="selectOriginPreset('ur')" title="右上">◥</button>
+          <div class="origin-cell empty"></div>
+          <button class="origin-cell active" id="op-c"  onclick="selectOriginPreset('c')"  title="中心">＋</button>
+          <div class="origin-cell empty"></div>
+          <button class="origin-cell" id="op-ll" onclick="selectOriginPreset('ll')" title="左下">◣</button>
+          <div class="origin-cell empty"></div>
+          <button class="origin-cell" id="op-lr" onclick="selectOriginPreset('lr')" title="右下">◢</button>
+        </div>
+        <div>
+          <div style="color:#8b949e;font-size:11px;margin-bottom:6px;" id="origin-label">中心</div>
+          <button class="origin-cell" id="op-custom" onclick="selectOriginPreset('custom')" style="width:auto;padding:0 8px;font-size:11px;">任意</button>
+        </div>
+      </div>
+      <div class="origin-custom" id="origin-custom-row" style="display:none;">
+        <span class="lbl">X</span>
+        <input type="number" id="work-origin-x" value="0" step="1" onchange="applyCustomOrigin()">
+        <span style="color:#6e7681;font-size:11px;">mm</span>
+        <span class="lbl" style="margin-left:6px;">Y</span>
+        <input type="number" id="work-origin-y" value="0" step="1" onchange="applyCustomOrigin()">
+        <span style="color:#6e7681;font-size:11px;">mm</span>
+      </div>
+    </div>
+    <textarea id="gcode-input" spellcheck="false">; ---- 160mm x 160mm スクエアカット ----
+G00 X0 Y0
+G00 X-80 Y-80
+G01 X80 Y-80 F500
+G01 X80 Y80 F500
+G01 X-80 Y80 F500
+G01 X-80 Y-80 F500
+G00 X0 Y0</textarea>
+    <div id="gcode-viewer"></div>
+    <div id="error-msg"></div>
+    <div class="btn-row-file">
+        <button class="btn btn-file" onclick="ncLoad()">📂 NC読込</button>
+        <button class="btn btn-file" onclick="ncSave()">💾 NC保存</button>
+    </div>
+    <input type="file" id="nc-file-input" accept=".nc,.txt,.cnc,.tap,.gcode" style="display:none" onchange="ncFileSelected(event)">
+    <input type="file" id="sub-file-input" accept=".nc,.txt,.cnc,.tap,.gcode" style="display:none" onchange="subFileSelected(event)">
+    <div class="sub-box">
+        <div class="sub-box-header">
+            <span class="sub-box-title">サブプログラム（M98/M99）</span>
+            <button class="btn-sub-add" id="btn-sub-add" onclick="subLoad()">＋ 追加</button>
+        </div>
+        <div id="sub-list"><div id="sub-empty">サブなし</div></div>
+    </div>
+    <div class="btn-row">
+        <button class="btn btn-run" id="run-btn">▶ 解析・実行</button>
+        <button class="btn btn-reset" id="reset-btn">↺ リセット</button>
+    </div>
+    <div class="gcode-info">
+        <div>移動数: <span id="info-moves">—</span>　総距離: <span id="info-dist">—</span></div>
+        <div>加工時間: <span id="info-time">—</span>　経過: <span id="info-elapsed">—</span></div>
+        <div>実行中: <span id="current-line">—</span></div>
+    </div>
+</div>
+
+<div class="legend" id="legend">左ドラッグ: 回転 ／ 右ドラッグ: パン ／ ホイール: ズーム</div>
+<button id="btn-3d" onclick="exitTopDown()">↩ 3D表示に戻る</button>
+<!-- 設定ダイアログ -->
+<div id="settings-overlay" class="">
+  <div id="settings-dialog">
+    <div class="dlg-header">
+      <h3>⚙ パラメータ設定</h3>
+      <button class="dlg-close" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="dlg-tabs">
+      <button class="dlg-tab" id="tab-btn-mcode" onclick="showDlgTab('mcode')">Mコード設定</button>
+      <button class="dlg-tab" id="tab-btn-axis" onclick="showDlgTab('axis')">軸設定</button>
+      <button class="dlg-tab" id="tab-btn-laser" onclick="showDlgTab('laser')">レーザー</button>
+      <button class="dlg-tab active" id="tab-btn-profile" onclick="showDlgTab('profile')">プロファイル</button>
+    </div>
+    <div class="dlg-body">
+
+      <!-- Mコードタブ -->
+      <div id="dlg-mcode" style="display: none;">
+        <table class="params-table">
+          <thead><tr>
+            <th style="width:70px">M番号</th>
+            <th style="width:160px">機能</th>
+            <th>メモ</th>
+          </tr></thead>
+          <tbody id="mcode-tbody"><tr>
+            <td><input type="number" class="p-num" id="mc-code-0" value="3" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-0"><option value="laser_on" selected="">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="pause">一時停止</option><option value="prog_end">プログラム終了</option><option value="ignore">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-0" value="レーザー照射開始" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-1" value="5" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-1"><option value="laser_on">レーザーON</option><option value="laser_off" selected="">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="pause">一時停止</option><option value="prog_end">プログラム終了</option><option value="ignore">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-1" value="レーザー照射停止" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-2" value="8" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-2"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on" selected="">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="pause">一時停止</option><option value="prog_end">プログラム終了</option><option value="ignore">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-2" value="エアアシストON" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-3" value="9" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-3"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off" selected="">エアアシストOFF</option><option value="pause">一時停止</option><option value="prog_end">プログラム終了</option><option value="ignore">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-3" value="エアアシストOFF" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-4" value="30" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-4"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="prog_end" selected="">プログラム終了</option><option value="ignore">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-4" value="プログラム終了" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-5" value="" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-5"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="prog_end">プログラム終了</option><option value="ignore" selected="">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-5" value="" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-6" value="" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-6"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="prog_end">プログラム終了</option><option value="ignore" selected="">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-6" value="" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-7" value="" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-7"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="prog_end">プログラム終了</option><option value="ignore" selected="">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-7" value="" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-8" value="" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-8"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="prog_end">プログラム終了</option><option value="ignore" selected="">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-8" value="" placeholder="メモ"></td>
+        </tr><tr>
+            <td><input type="number" class="p-num" id="mc-code-9" value="" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-9"><option value="laser_on">レーザーON</option><option value="laser_off">レーザーOFF</option><option value="air_on">エアアシストON</option><option value="air_off">エアアシストOFF</option><option value="prog_end">プログラム終了</option><option value="ignore" selected="">無視</option></select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-9" value="" placeholder="メモ"></td>
+        </tr></tbody>
+        </table>
+      </div>
+
+      <!-- 軸設定タブ -->
+      <div id="dlg-axis" style="display: none;">
+        <table class="params-table">
+          <thead><tr>
+            <th style="width:36px">軸</th>
+            <th>最大移動量</th>
+            <th>最大速度</th>
+            <th>G00速度</th>
+            <th style="width:90px">＋方向</th>
+          </tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="axis-label">X</span></td>
+              <td><input type="number" class="p-num" id="ax-x-travel" value="200" min="1" max="9999" style="width:72px"> <span class="p-unit">mm</span></td>
+              <td><input type="number" class="p-num" id="ax-x-maxspd" value="5000" min="1" max="99999" style="width:72px"> <span class="p-unit">mm/min</span></td>
+              <td><input type="number" class="p-num" id="ax-x-rapid" value="3000" min="1" max="99999" style="width:72px"> <span class="p-unit">mm/min</span></td>
+              <td><button class="dir-toggle" id="ax-x-dir" onclick="toggleDir(this)" data-norm="右 →" data-inv="← 左">右 →</button></td>
+            </tr>
+            <tr>
+              <td><span class="axis-label">Y</span></td>
+              <td><input type="number" class="p-num" id="ax-y-travel" value="200" min="1" max="9999" style="width:72px"> <span class="p-unit">mm</span></td>
+              <td><input type="number" class="p-num" id="ax-y-maxspd" value="5000" min="1" max="99999" style="width:72px"> <span class="p-unit">mm/min</span></td>
+              <td><input type="number" class="p-num" id="ax-y-rapid" value="3000" min="1" max="99999" style="width:72px"> <span class="p-unit">mm/min</span></td>
+              <td><button class="dir-toggle" id="ax-y-dir" onclick="toggleDir(this)" data-norm="奥 ↑" data-inv="↓ 手前">奥 ↑</button></td>
+            </tr>
+            <tr>
+              <td><span class="axis-label">Z</span></td>
+              <td><input type="number" class="p-num" id="ax-z-travel" value="50" min="1" max="9999" style="width:72px"> <span class="p-unit">mm</span></td>
+              <td><input type="number" class="p-num" id="ax-z-maxspd" value="2000" min="1" max="99999" style="width:72px"> <span class="p-unit">mm/min</span></td>
+              <td><input type="number" class="p-num" id="ax-z-rapid" value="1000" min="1" max="99999" style="width:72px"> <span class="p-unit">mm/min</span></td>
+              <td style="color:#484f58;font-size:11px;text-align:center;">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- レーザー設定タブ -->
+      <div id="dlg-laser" style="display: none;">
+        <table class="params-table">
+          <thead><tr><th colspan="3">レーザービーム設定</th></tr></thead>
+          <tbody>
+            <tr>
+              <td style="width:36px"><span class="axis-label" style="background:#e05c30;">L</span></td>
+              <td style="padding-left:8px">ビーム径 <span style="color:#6e7681;font-size:11px;margin-left:8px">（描画線幅に反映）</span></td>
+              <td>
+                <input type="number" class="p-num" id="laser-beam-dia" value="0.10" min="0.03" max="5.00" step="0.01" style="width:72px">
+                <span class="p-unit">mm (直径)</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <table class="params-table" style="margin-top:10px">
+          <thead>
+            <tr><th colspan="4">スクライブ設定（ドット加工）</th></tr>
+            <tr><th style="width:60px">Mコード</th><th style="width:56px">条件</th><th>ドットピッチ</th><th>速度F</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="axis-label" style="color:#d29922;">M35</span></td>
+              <td style="color:#8b949e;font-size:11px;">条件1</td>
+              <td><input type="number" class="p-num" id="sc-pitch-0" value="1.0" min="0.05" max="50" step="0.05" style="width:64px"> <span class="p-unit">mm</span></td>
+              <td><input type="number" class="p-num" id="sc-feed-0" value="600" min="1" max="99999" style="width:64px"> <span class="p-unit">mm/min</span></td>
+            </tr>
+            <tr>
+              <td><span class="axis-label" style="color:#d29922;">M36</span></td>
+              <td style="color:#8b949e;font-size:11px;">条件2</td>
+              <td><input type="number" class="p-num" id="sc-pitch-1" value="1.0" min="0.05" max="50" step="0.05" style="width:64px"> <span class="p-unit">mm</span></td>
+              <td><input type="number" class="p-num" id="sc-feed-1" value="600" min="1" max="99999" style="width:64px"> <span class="p-unit">mm/min</span></td>
+            </tr>
+            <tr>
+              <td><span class="axis-label" style="color:#d29922;">M37</span></td>
+              <td style="color:#8b949e;font-size:11px;">条件3</td>
+              <td><input type="number" class="p-num" id="sc-pitch-2" value="1.0" min="0.05" max="50" step="0.05" style="width:64px"> <span class="p-unit">mm</span></td>
+              <td><input type="number" class="p-num" id="sc-feed-2" value="600" min="1" max="99999" style="width:64px"> <span class="p-unit">mm/min</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="font-size:10px;color:#6e7681;margin:4px 0 0;">※ スクライブ中のG01はプログラムのF値を無視し、上記の速度Fで移動します。M32/M33/M34（通常切断条件）で解除されます。</p>
+
+        <table class="params-table" style="margin-top:10px">
+          <thead><tr><th colspan="3">サブプログラム形式</th></tr></thead>
+          <tbody>
+            <tr>
+              <td style="width:36px"><span class="axis-label" style="background:#3d6e40;">S</span></td>
+              <td style="padding-left:8px">呼出し命令</td>
+              <td>
+                <select class="p-sel" id="sub-call-inst" style="width:130px">
+                  <option value="M98P">M98 Pxxxx</option>
+                  <option value="M98O">M98 Oxxxx</option>
+                  <option value="M99P">M99 Pxxxx</option>
+                  <option value="Onum">Oxxxx（行単独）</option>
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <td></td>
+              <td style="padding-left:8px">復帰命令</td>
+              <td style="color:#484f58;font-size:11px;">M99 固定</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- プロファイルタブ -->
+      <div id="dlg-profile" style="">
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+          <input type="text" id="profile-name-input" class="p-num" placeholder="マシン名を入力" style="flex:1;width:auto;text-align:left;font-family:inherit;">
+          <button class="dlg-btn dlg-btn-apply" style="padding:5px 14px;font-size:12px;white-space:nowrap" onclick="saveCurrentProfile()">💾 保存</button>
+        </div>
+        <div id="profile-msg" style="font-size: 11px; min-height: 16px; margin-bottom: 6px; color: rgb(63, 185, 80);">「SL2」を保存しました。HTMLに書き込み中...</div>
+
+        <div style="display:flex;gap:6px;margin-bottom:10px;">
+          <button class="dlg-btn" style="flex:1;padding:5px 8px;font-size:11px;background:#21262d;border:1px solid #30363d;" onclick="exportProfilesJson()">⬇ JSONエクスポート</button>
+          <label class="dlg-btn" style="flex:1;padding:5px 8px;font-size:11px;background:#21262d;border:1px solid #30363d;cursor:pointer;text-align:center;">
+            ⬆ JSONインポート
+            <input type="file" accept=".json" style="display:none" onchange="importProfilesJson(this)">
+          </label>
+        </div>
+        <div style="font-size:10px;color:#6e7681;margin-bottom:4px;">保存済みマシン</div>
+        <div id="profile-list"><div class="profile-item">
+            <span class="profile-item-name">SL</span>
+            <button class="profile-del" onclick="deleteProfile('SL')">✕</button>
+        </div><div class="profile-item">
+            <span class="profile-item-name">SL2</span>
+            <button class="profile-del" onclick="deleteProfile('SL2')">✕</button>
+        </div></div>
+      </div>
+
+    </div>
+    <div class="dlg-footer">
+      <button class="dlg-btn dlg-btn-cancel" onclick="closeSettings()">閉じる</button>
+      <button class="dlg-btn dlg-btn-apply" onclick="applySettings()">適用して閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== ヘルプダイアログ ========== -->
+<div id="help-overlay" onclick="if(event.target===this)closeHelp()">
+  <div id="help-dialog">
+    <div class="help-header">
+      <h3>? レーザー加工シミュレーター マニュアル</h3>
+      <button class="dlg-close" onclick="closeHelp()">✕</button>
+    </div>
+    <div class="help-body" id="help-body">
+
+      <!-- 1. 概要 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">🖥</span>概要・画面構成</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">このシミュレーターはテーブル駆動型レーザー加工機をWebGL（Three.js）で3D表示します。<br>
+          <b>レーザーヘッドは固定</b>、<b>テーブルがXY方向に移動</b>します。1 Three.js単位 ＝ 10 mm です。</p>
+          <ul class="help-ul">
+            <li><b>左パネル</b>：現在座標・レーザー状態・プログレスバー・再生速度スライダー</li>
+            <li><b>右パネル</b>：Gコード入力・基板サイズ設定・加工原点・実行ボタン</li>
+            <li><b>中央3D表示</b>：加工機のリアルタイム3Dビジュアル</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 2. Gコード入力と実行 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">▶</span>基本操作（Gコード入力・実行）</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p"><b>手順：</b></p>
+          <ul class="help-ul">
+            <li>右パネルのテキストエリアにGコードを入力します</li>
+            <li><b>▶ 解析・実行</b> ボタンを押すと加工シミュレーションが開始されます</li>
+            <li><b>■ リセット</b> ボタンでテーブルを原点位置に戻し、軌跡をクリアします</li>
+            <li>実行中は <b>再生速度スライダー</b>（×1〜×100）で速度を変更できます</li>
+          </ul>
+          <p class="help-p"><b>対応Gコード：</b></p>
+          <table class="help-table">
+            <thead><tr><th>コード</th><th>意味</th></tr></thead>
+            <tbody>
+              <tr><td>G00 X__ Y__</td><td>早送り移動（レーザーOFF）— G00速度は設定ダイアログで指定</td></tr>
+              <tr><td>G01 X__ Y__ F__</td><td>直線補間切断（レーザーON）— F値 mm/min</td></tr>
+              <tr><td>G28</td><td>原点復帰（ホームポジションへ移動）</td></tr>
+              <tr><td>( コメント )</td><td>丸括弧内はコメントとして無視</td></tr>
+              <tr><td>; コメント</td><td>セミコロン以降はコメントとして無視</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 3. NCファイル読込 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">📂</span>NCファイル読込・保存</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <ul class="help-ul">
+            <li><b>NCファイルを開く</b>：テキストエリア下の「📂 NCファイルを開く」ボタンでローカルファイルを読み込みます</li>
+            <li><b>NCファイルを保存</b>：現在のテキストエリア内容を .nc ファイルとして保存します</li>
+            <li>ファイルエンコードは UTF-8 / Shift-JIS に対応しています</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 4. 基板サイズ -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">⬜</span>基板形状・サイズ設定</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">右パネル「基板形状・サイズ」で加工対象のワークサイズを指定します。</p>
+          <ul class="help-ul">
+            <li><b>□ 四角</b>：X（横幅）と Y（奥行き）を mm 単位で入力</li>
+            <li><b>○ 円形</b>：直径 φ を mm 単位で入力</li>
+            <li>サイズ変更後、加工原点の位置が自動再計算されます</li>
+            <li>3D表示のテーブル上のワーク（半透明の白い板/円）がリアルタイムで更新されます</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 5. 加工原点 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">＋</span>加工原点（G-code X0 Y0 の位置）</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">GコードのX0 Y0（プログラム原点）がワーク上のどの位置に対応するかを設定します。</p>
+          <table class="help-table">
+            <thead><tr><th>ボタン</th><th>意味</th></tr></thead>
+            <tbody>
+              <tr><td>◤ 左上</td><td>ワーク左上コーナーが原点</td></tr>
+              <tr><td>◥ 右上</td><td>ワーク右上コーナーが原点</td></tr>
+              <tr><td>＋ 中心</td><td>ワーク中央が原点（デフォルト）</td></tr>
+              <tr><td>◣ 左下</td><td>ワーク左下コーナーが原点</td></tr>
+              <tr><td>◢ 右下</td><td>ワーク右下コーナーが原点</td></tr>
+              <tr><td>任意</td><td>X・Y 座標を mm 単位で直接入力</td></tr>
+            </tbody>
+          </table>
+          <p class="help-p">基板サイズを変更すると、プリセット（任意以外）は自動で再計算されます。</p>
+        </div>
+      </div>
+
+      <!-- 6. パラメータ設定 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">⚙</span>パラメータ設定ダイアログ</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">右パネル上部の「⚙ 設定」ボタンで開きます。4つのタブがあります。</p>
+          <ul class="help-ul">
+            <li><b>Mコード</b>：M03/M05/M08/M09/M30などのMコードにアクション（レーザーON/OFF、エアON/OFF、終了など）を割り当てます。最大10個設定可能。</li>
+            <li><b>軸設定</b>：X・Y・Z 軸の最大移動量・最大速度・<b>G00速度（早送り速度）</b>・方向（正転/逆転）を設定します。</li>
+            <li><b>レーザー</b>：ビーム径（描画線幅）とサブプログラム呼び出し命令形式を設定します。</li>
+            <li><b>プロファイル</b>：現在の設定をマシン名で保存・呼出し・削除します。HTMLファイルへの書き込みも可能です。</li>
+          </ul>
+          <p class="help-p"><b>注意：</b>数値入力欄はすべて直接入力のみです（スピンボタンは非表示）。</p>
+        </div>
+      </div>
+
+      <!-- 7. マシンプロファイル -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">💾</span>マシンプロファイル</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">異なるマシン設定を名前付きで保存し、左パネルのドロップダウンから即座に切り替えられます。</p>
+          <ul class="help-ul">
+            <li>設定ダイアログ「プロファイル」タブでマシン名を入力し「💾 保存」を押す</li>
+            <li><b>設定はブラウザ内に自動保存</b>され、HTMLファイルを閉じて再起動しても保持されます（次のインポートや変更まで維持）</li>
+            <li><b>JSONエクスポート</b>：全プロファイルを設定ファイル（laser_profiles.json）として書き出し。バックアップや別PCへの配布に使います</li>
+            <li><b>JSONインポート</b>：設定ファイルを読み込むと一覧が置き換わり、先頭のマシン設定が即適用されます。以降は再起動しても保持されます</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 8. Gコードビューワー -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">📋</span>Gコードビューワー（実行行ハイライト）</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">実行開始時、テキストエリアが自動的に<b>読み取り専用のGコードビューワー</b>に切り替わります。</p>
+          <ul class="help-ul">
+            <li>現在実行中の行が<b>緑色でハイライト</b>され、自動スクロールで追従します</li>
+            <li>リセットするとビューワーが非表示になり、テキストエリアに戻ります</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 9. エアアシスト表示 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">💨</span>エアアシスト表示</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">エアアシストON/OFFの状態が<b>ノズルの色</b>で視覚的にわかります。</p>
+          <ul class="help-ul">
+            <li><b>エアOFF</b>：ノズル先端の円錐部分と下半分ボディが暗いグレー</li>
+            <li><b>エアON</b>：該当部分が<span style="color:#388bfd;font-weight:bold;">青色（#388bfd）</span>に変わります</li>
+            <li>MコードのアクションをエアアシストON/OFFに設定することで連動します</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 10. M00一時停止 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">⏸</span>M00 プログラム一時停止</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p"><code>M00</code>（または<code>M0</code>）をGコードに記述すると、その位置でシミュレーションが一時停止します。</p>
+          <ul class="help-ul">
+            <li>一時停止時、「▶ 再開」ボタンが表示されます</li>
+            <li>「▶ 再開」を押すと次の動作から再開します</li>
+            <li>一時停止中はM00の行がGコードビューワーでハイライトされます</li>
+            <li>M00はMコード設定表に関係なく<b>常に一時停止として機能</b>します</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- スクライブ加工 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">⋯</span>スクライブ加工（M35/M36/M37）</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">溝ではなく、<b>ビーム径の穴がピッチ間隔で並ぶドット加工</b>です。パルス照射をシミュレートします。</p>
+          <table class="help-table">
+            <thead><tr><th>Mコード</th><th>意味</th></tr></thead>
+            <tbody>
+              <tr><td>M35</td><td>スクライブ条件1 選択（以降ずっとスクライブモード）</td></tr>
+              <tr><td>M36</td><td>スクライブ条件2 選択（同上）</td></tr>
+              <tr><td>M37</td><td>スクライブ条件3 選択（同上）</td></tr>
+              <tr><td>M32 / M33 / M34</td><td>通常切断条件に復帰（スクライブ解除）</td></tr>
+            </tbody>
+          </table>
+          <ul class="help-ul">
+            <li>各条件の<b>ドットピッチ</b>（穴の中心間隔 mm）と<b>速度F</b>は「設定 → レーザー → スクライブ設定」で指定します</li>
+            <li>スクライブ中のG01は、プログラムの<b>F値を無視</b>して条件の速度Fで移動します</li>
+            <li>ドット径は「ビーム径」設定を参照します</li>
+            <li>スクライブモードは<b>M32/M33/M34（通常切断条件）を指令するまで継続</b>します。レーザーOFF（M05等）では解除されません</li>
+          </ul>
+          <p class="help-p"><b>使用例：</b><br>
+          <code>M35</code>（条件1選択）→ <code>M03</code> → <code>G01 X50 Y0</code>（ドット描画）→ <code>M05</code> → <code>M32</code>（通常切断に復帰）→ <code>M03</code> → <code>G01 ...</code>（連続線）</p>
+        </div>
+      </div>
+
+      <!-- 11. サブプログラム -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">🔁</span>サブプログラム（繰り返し加工）</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <p class="help-p">繰り返しパターンをサブプログラムとして別ファイルから読み込めます。</p>
+          <ul class="help-ul">
+            <li>右パネル下部の「サブプログラム」エリアの「＋ 追加」でサブファイルを登録</li>
+            <li>呼び出し形式（例：<code>M98 P1000</code>）は「設定 → レーザー → サブプログラム形式」で変更</li>
+            <li>メインプログラムの呼び出し命令でサブプログラムが展開されます</li>
+            <li>復帰命令は <code>M99</code> 固定です</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 12. 3D表示操作 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">🎮</span>3D表示の操作</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <table class="help-table">
+            <thead><tr><th>操作</th><th>動作</th></tr></thead>
+            <tbody>
+              <tr><td>左ドラッグ</td><td>視点の回転（オービット）</td></tr>
+              <tr><td>右ドラッグ / 中ボタンドラッグ</td><td>視点の平行移動（パン）</td></tr>
+              <tr><td>ホイール</td><td>ズームイン/アウト</td></tr>
+              <tr><td>3D表示ボタン</td><td>3D/俯瞰ビュー切り替え（加工完了後に表示）</td></tr>
+            </tbody>
+          </table>
+          <ul class="help-ul">
+            <li><b>黄色のリング</b>：レーザー出射口（ノズル先端）</li>
+            <li><b>赤い光線</b>：レーザーON時のビーム</li>
+            <li><b>白い軌跡</b>：早送り（G00）、<b>赤い軌跡</b>：加工（G01/レーザーON）</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 13. ステータス表示 -->
+      <div class="help-section">
+        <div class="help-sec-hdr" onclick="toggleHelpSec(this)">
+          <span class="help-sec-title"><span class="help-sec-icon">📊</span>ステータス・情報表示</span>
+          <span class="help-sec-arrow">▶</span>
+        </div>
+        <div class="help-sec-body">
+          <table class="help-table">
+            <thead><tr><th>表示</th><th>説明</th></tr></thead>
+            <tbody>
+              <tr><td>X / Y 座標</td><td>G-code 座標系での現在位置（mm）</td></tr>
+              <tr><td>レーザー ON/OFF</td><td>レーザー出力状態</td></tr>
+              <tr><td>送り速度</td><td>現在の移動速度（mm/min）</td></tr>
+              <tr><td>プログレスバー</td><td>全体加工時間に対する進捗</td></tr>
+              <tr><td>ステータスドット</td><td>緑=待機、橙=移動中、赤=レーザーON</td></tr>
+              <tr><td>経過時間</td><td>シミュレーション上の加工時間</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// DOMContentLoaded後（全HTML解析完了後）にオリジナルHTMLを保存
+// ※スクリプト冒頭では <script id="profile-data"> がまだ未解析のため必ずここで取得
+let _originalHTML = '';
+document.addEventListener('DOMContentLoaded', () => {
+    _originalHTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+});
+
+// ============================================================
+//  Three.js セットアップ  (1 unit = 10 mm)
+// ============================================================
+const scene    = new THREE.Scene();
+scene.background = new THREE.Color(0x2a2f3a);
+scene.fog = new THREE.FogExp2(0x2a2f3a, 0.014);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.1, 300);
+camera.position.set(0, 28, 32);
+camera.lookAt(0, 1, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+renderer.shadowMap.enabled = false;
+document.body.appendChild(renderer.domElement);
+
+// ---- カメラ制御 ----
+let camPhi    = 1.1;
+let camTheta  = 0.0;
+let camRadius = 70;
+const camTgt  = new THREE.Vector3(0, 1, 0);
+let topDown   = false;
+let camTrans  = null; // {fp,ft,fr, tp,tt,tr, t}
+
+function updateCam() {
+    camera.position.set(
+        camTgt.x + camRadius * Math.sin(camPhi) * Math.sin(camTheta),
+        camTgt.y + camRadius * Math.cos(camPhi),
+        camTgt.z + camRadius * Math.sin(camPhi) * Math.cos(camTheta)
+    );
+    camera.lookAt(camTgt);
+}
+updateCam();
+
+function enterTopDown() {
+    topDown = true;
+    camTrans = { fp:camPhi, ft:camTheta, fr:camRadius,
+                 tp:0.01,  tt:camTheta,  tr:38, t:0 };
+    frameGroup.visible = false;
+    document.getElementById('btn-3d').style.display = 'block';
+    document.getElementById('legend').innerText = '左ドラッグ: パン ／ ホイール: ズーム';
+}
+function exitTopDown() {
+    topDown = false;
+    camTrans = { fp:camPhi, ft:camTheta, fr:camRadius,
+                 tp:1.1,   tt:0,         tr:70, t:0 };
+    camTgt.set(0, 1, 0);
+    frameGroup.visible = true;
+    document.getElementById('btn-3d').style.display = 'none';
+    document.getElementById('legend').innerText = '左ドラッグ: 回転 ／ 右ドラッグ: パン ／ ホイール: ズーム';
+}
+
+(function() {
+    let isDown = false, btn = 0, lx = 0, ly = 0;
+
+    renderer.domElement.addEventListener('mousedown', e => {
+        if (e.target !== renderer.domElement) return;
+        isDown = true; btn = e.button;
+        lx = e.clientX; ly = e.clientY;
+        camTrans = null; // ユーザー操作でトランジション中断
+    });
+    window.addEventListener('mouseup', () => isDown = false);
+    window.addEventListener('mousemove', e => {
+        if (!isDown) return;
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        lx = e.clientX; ly = e.clientY;
+
+        if (topDown) {
+            // 真上視点: スクリーンXZ平面でパン
+            const scale = camRadius * 0.0006;
+            const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+            const up    = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+            right.y = 0; up.y = 0;
+            if (right.length() > 0.001) right.normalize();
+            if (up.length()    > 0.001) up.normalize();
+            camTgt.addScaledVector(right, -dx * scale);
+            camTgt.addScaledVector(up,     dy * scale);
+        } else if (btn === 0) {
+            camTheta -= dx * 0.006;
+            camPhi = Math.max(0.12, Math.min(Math.PI / 2 - 0.05, camPhi - dy * 0.006));
+        } else if (btn === 2) {
+            const right = new THREE.Vector3().crossVectors(
+                new THREE.Vector3().subVectors(camTgt, camera.position).normalize(),
+                camera.up
+            ).normalize();
+            camTgt.addScaledVector(right, -dx * 0.025);
+            camTgt.y = Math.max(0, camTgt.y + dy * 0.025);
+        }
+        updateCam();
+    });
+    renderer.domElement.addEventListener('wheel', e => {
+        // 距離比例ズーム：近づくほど細かく動く（最小0.25units=視野約2.7mm、ドット確認用）
+        camRadius = Math.max(0.25, Math.min(120, camRadius * Math.exp(e.deltaY * 0.0012)));
+        updateCam();
+    }, { passive: true });
+    renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+})();
+
+// ---- 照明 ----
+scene.add(new THREE.AmbientLight(0xffffff, 2.0));
+
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(12, 25, 12);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = sun.shadow.camera.bottom = -22;
+sun.shadow.camera.right = sun.shadow.camera.top = 22;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 80;
+scene.add(sun);
+
+const fill = new THREE.DirectionalLight(0x4488ff, 0.25);
+fill.position.set(-8, 8, -8);
+scene.add(fill);
+
+// ---- 床グリッド ----
+scene.add(new THREE.GridHelper(40, 40, 0x21262d, 0x1c2128));
+
+// ---- マシンフレーム ----
+const metalMat = new THREE.MeshStandardMaterial({ color:0x21262d, roughness:0.5, metalness:0.65 });
+const darkMat  = new THREE.MeshStandardMaterial({ color:0x161b22, roughness:0.7, metalness:0.3 });
+
+// 上から見たとき非表示にするオブジェクトをまとめるグループ
+const frameGroup = new THREE.Group();
+scene.add(frameGroup);
+
+function addMesh(geo, mat, x, y, z) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    frameGroup.add(m);
+    return m;
+}
+
+// 底面（テーブルの下なので常時表示）
+const baseMesh2 = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 30), darkMat);
+baseMesh2.position.set(0, -0.25, 0);
+scene.add(baseMesh2);
+
+// ---- 鉛筆型 Z 軸ユニット（浮かせて表示）----
+// グループ原点 = ノズル先端 (y=0 in local)。applyWorkSize()で板上面+5mmに配置。
+const zAxisGroup = new THREE.Group();
+frameGroup.add(zAxisGroup);
+
+const headMat   = new THREE.MeshStandardMaterial({ color:0x2d333b, roughness:0.4, metalness:0.75 });
+const nozzleMat = new THREE.MeshStandardMaterial({ color:0x8b949e, roughness:0.3, metalness:0.9 });
+const airMat    = new THREE.MeshStandardMaterial({ color:0x2d333b, roughness:0.4, metalness:0.75 });
+
+// テーパー（先端=y0、上端=y1.2）— エアアシスト状態で色が変わる
+const mTaper = new THREE.Mesh(new THREE.CylinderGeometry(0.80, 0.15, 1.2, 16), airMat);
+mTaper.position.y = 0.6;
+zAxisGroup.add(mTaper);
+// メインボディ（y1.2〜y7.6）
+const mBodyLow = new THREE.Mesh(new THREE.CylinderGeometry(0.80, 0.80, 3.2, 16), airMat);
+mBodyLow.position.y = 2.8;
+zAxisGroup.add(mBodyLow);
+const mBodyTop = new THREE.Mesh(new THREE.CylinderGeometry(0.80, 0.80, 3.2, 16), headMat);
+mBodyTop.position.y = 6.0;
+zAxisGroup.add(mBodyTop);
+// レンズハウジング（y7.6〜y8.2）
+const mLens = new THREE.Mesh(new THREE.CylinderGeometry(1.10, 1.10, 0.6, 16), nozzleMat);
+mLens.position.y = 7.9;
+zAxisGroup.add(mLens);
+
+// レーザー照射点リング（ノズル先端）
+const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.05, 8, 20),
+    new THREE.MeshBasicMaterial({ color:0xffd700 }));
+ringMesh.rotation.x = Math.PI / 2;
+ringMesh.position.y = 0.0;
+zAxisGroup.add(ringMesh);
+
+// ---- XYテーブル ----
+const tableGroup = new THREE.Group();
+scene.add(tableGroup);
+
+const tableMesh = new THREE.Mesh(new THREE.BoxGeometry(46, 1.4, 46),
+    new THREE.MeshStandardMaterial({ color:0x000000, roughness:0.55, metalness:0.35 }));
+tableMesh.position.y = 0.7;
+tableMesh.receiveShadow = true;
+tableGroup.add(tableMesh);
+
+// ---- PCB Canvasテクスチャ（焦げ跡を2Dで描画）----
+// 0.03mm = 1px 基準。最大 8192px（WebGL テクスチャ上限対応）
+const BEAM_BASE = 0.015; // mm — この径が 1px に相当（0.1mmピッチのドット判別用に高解像度化）
+const MAX_BURN  = 8192;
+let beamDiameter = 0.10; // mm (直径)
+// スクライブ設定 (M35/M36/M37 = 条件1/2/3) — ドットピッチ(mm)と専用送り速度(mm/min)
+let scribeDefs = [
+    { pitch: 1.0, feed: 600 },   // M35 条件1
+    { pitch: 1.0, feed: 600 },   // M36 条件2
+    { pitch: 1.0, feed: 600 }    // M37 条件3
+];
+let workOriginX = 0, workOriginY = 0; // 加工原点オフセット (mm, 材料中心からの距離)
+let workOriginPreset = 'c';
+
+// 基板サイズ (mm) — 入力欄と連動
+let workW = 200, workH = 200;
+
+// canvas 解像度 (基板サイズから都度計算)
+let burnW = Math.min(MAX_BURN, Math.round(workW / BEAM_BASE));
+let burnH = Math.min(MAX_BURN, Math.round(workH / BEAM_BASE));
+
+const burnCanvas = document.createElement('canvas');
+burnCanvas.width  = burnW;
+burnCanvas.height = burnH;
+const burnCtx = burnCanvas.getContext('2d');
+const burnTexture = new THREE.CanvasTexture(burnCanvas);
+burnTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+function drawPCBBase() {
+    burnCtx.fillStyle = '#666666';
+    burnCtx.fillRect(0, 0, burnW, burnH);
+    burnTexture.needsUpdate = true;
+}
+drawPCBBase();
+
+// 座標変換: テーブルローカルX/Z → キャンバスpx
+// GコードX+＝右方向、Y+＝奥方向に合わせてpx/pyを反転
+function localToCanvas(lx, lz) {
+    const halfW = workW / 20; // Three.js units (1unit=10mm)
+    const halfH = workH / 20;
+    return {
+        px: (lx + halfW) / (workW / 10) * burnW,
+        py: burnH - (lz + halfH) / (workH / 10) * burnH
+    };
+}
+
+let boardShape = 'rect';
+let workT = 1.8; // mm 板厚
+const BOARD_BOTTOM_Y = 1.4; // テーブル上面 Y
+let boardTopY = BOARD_BOTTOM_Y + workT / 10; // 板上面 Y（animate内で参照）
+const BASE_THICKNESS  = 1.8;  // ジオメトリ基準厚み mm
+
+function onShapeChange() {
+    boardShape = document.querySelector('input[name="board-shape"]:checked').value;
+    const isCircle = boardShape === 'circle';
+    document.getElementById('size-rect').style.display   = isCircle ? 'none' : '';
+    document.getElementById('size-circle').style.display = isCircle ? '' : 'none';
+    applyWorkSize();
+}
+
+// 基板サイズ・板厚を3D・Canvasに反映
+function applyWorkSize() {
+    const isCircle = boardShape === 'circle';
+    if (isCircle) {
+        const dia = Math.max(1, parseFloat(document.getElementById('work-dia').value) || 200);
+        workW = workH = dia;
+    } else {
+        workW = Math.max(1, parseFloat(document.getElementById('work-x').value) || 200);
+        workH = Math.max(1, parseFloat(document.getElementById('work-y').value) || 200);
+    }
+    workT = Math.max(0.1, parseFloat(document.getElementById('work-t').value) || 1.8);
+
+    // 板厚に応じたY位置・スケール
+    const tUnits   = workT / 10;               // mm → Three.js units
+    const tScale   = workT / BASE_THICKNESS;    // ジオメトリ基準からの倍率
+    const centerY  = BOARD_BOTTOM_Y + tUnits / 2; // 底面固定で中心を算出
+    const topY     = BOARD_BOTTOM_Y + tUnits;
+    boardTopY = topY; // グローバルに反映（animate内でZ軸計算に使用）
+
+    // 3Dメッシュ切り替え
+    workMesh.visible        = !isCircle;
+    border.visible          = !isCircle;
+    workMeshCircle.visible  =  isCircle;
+    borderCircle.visible    =  isCircle;
+
+    if (isCircle) {
+        const r = workW / 20; // Three.js units (radius)
+        workMeshCircle.scale.set(r / 10, tScale, r / 10);
+        workMeshCircle.position.y = centerY;
+        borderCircle.scale.set(r / 10, 1, r / 10);
+        borderCircle.position.y = topY;
+    } else {
+        const sx = workW / 200;
+        const sz = workH / 200;
+        workMesh.scale.set(sx, tScale, sz);
+        workMesh.position.y = centerY;
+        border.scale.set(sx, tScale, sz);
+        border.position.y = centerY;
+    }
+
+    // インパクトマーカーを板上面に合わせる
+    impactMesh.position.y = topY + 0.02;
+
+    // Z軸ユニット：ノズル先端を板上面+5mm(0.5units)に配置
+    const nozzleTipY = topY + 0.5;
+    zAxisGroup.position.y = nozzleTipY;
+
+    // レーザービーム：ノズル先端〜板上面のギャップを描画
+    const beamGap = 0.5; // 5mm
+    laserBeam.scale.y  = beamGap / 8;
+    laserGlow.scale.y  = beamGap / 8;
+    laserBeam.position.y = topY + beamGap / 2;
+    laserGlow.position.y = topY + beamGap / 2;
+
+    // canvas解像度を再計算（0.03mm=1px基準）
+    burnW = Math.min(MAX_BURN, Math.round(workW / BEAM_BASE));
+    burnH = Math.min(MAX_BURN, Math.round(workH / BEAM_BASE));
+    burnCanvas.width  = burnW;
+    burnCanvas.height = burnH;
+    drawPCBBase();
+    startBurnPath();
+    // 基板サイズ変更時にプリセット原点を再計算
+    if (workOriginPreset !== 'custom') applyOriginFromPreset(workOriginPreset);
+}
+
+let prevBurnPx = null, prevBurnPy = null;
+
+function startBurnPath() { prevBurnPx = null; prevBurnPy = null; }
+
+function recordBurn() {
+    const lx = -tableGroup.position.x;
+    const lz = -tableGroup.position.z;
+    const { px, py } = localToCanvas(lx, lz);
+    if (prevBurnPx !== null) {
+        burnCtx.beginPath();
+        burnCtx.moveTo(prevBurnPx, prevBurnPy);
+        burnCtx.lineTo(px, py);
+        burnCtx.strokeStyle = '#cc2200';
+        // 0.03mm=1px 基準でビーム径をピクセル幅に換算（上限capped時も比率維持）
+        burnCtx.lineWidth = Math.max(1, (beamDiameter / BEAM_BASE) * (burnW / (workW / BEAM_BASE)));
+        burnCtx.lineCap = 'round';
+        burnCtx.lineJoin = 'round';
+        burnCtx.stroke();
+        burnTexture.needsUpdate = true;
+    }
+    prevBurnPx = px; prevBurnPy = py;
+}
+
+// ---- スクライブ（ドット）描画 ----
+// ヘッド通過距離を積算し、ピッチ(mm)間隔でビーム径のドットを打つ
+let prevScribeLx = null, prevScribeLz = null, scribeCarry = 0;
+
+function startScribePath() { prevScribeLx = null; prevScribeLz = null; scribeCarry = 0; }
+
+function drawScribeDot(lx, lz, pitchMm) {
+    const { px, py } = localToCanvas(lx, lz);
+    const pxPerMm = burnW / workW;
+    let r = Math.max(0.5, (beamDiameter / 2) * pxPerMm);
+    // 隙間がキャンバス解像度未満だとドットが繋がって見えるため、
+    // 表示上は最低1.4pxの隙間を保証（描画径をわずかに縮める。物理配置は正確）
+    if (pitchMm) {
+        const maxR = (pitchMm * pxPerMm - 2.0) / 2;
+        if (maxR > 0.4 && r > maxR) r = maxR;
+    }
+    burnCtx.beginPath();
+    burnCtx.arc(px, py, r, 0, Math.PI * 2);
+    burnCtx.fillStyle = '#0d1e52'; // スクライブは濃紺ドット（切断の赤と区別）
+    burnCtx.fill();
+    burnTexture.needsUpdate = true;
+}
+
+function recordScribe(pitchMm) {
+    const lx = -tableGroup.position.x;
+    const lz = -tableGroup.position.z;
+    if (prevScribeLx === null) {
+        // スクライブ開始点に最初のドット
+        drawScribeDot(lx, lz, pitchMm);
+        prevScribeLx = lx; prevScribeLz = lz; scribeCarry = 0;
+        return;
+    }
+    const dx = lx - prevScribeLx, dz = lz - prevScribeLz;
+    const distMm = Math.sqrt(dx*dx + dz*dz) * 10; // units → mm
+    if (distMm <= 1e-9) return;
+    const uxPerMm = dx / distMm, uzPerMm = dz / distMm; // units/mm
+    let pos = 0, remaining = distMm;
+    while (scribeCarry + remaining >= pitchMm) {
+        const need = pitchMm - scribeCarry;
+        pos += need; remaining -= need; scribeCarry = 0;
+        drawScribeDot(prevScribeLx + uxPerMm * pos, prevScribeLz + uzPerMm * pos, pitchMm);
+    }
+    scribeCarry += remaining;
+    prevScribeLx = lx; prevScribeLz = lz;
+}
+
+// ワーク（PCB 200×200mm）
+const workMat = new THREE.MeshStandardMaterial({
+    map: burnTexture,
+    roughness: 0.6, metalness: 0.05,
+    emissive: new THREE.Color(0x111111), emissiveIntensity: 0.1
+});
+
+// 四角形ワーク
+const workGeo = new THREE.BoxGeometry(20, 0.18, 20);
+const workMesh = new THREE.Mesh(workGeo, workMat);
+workMesh.position.y = 0.79;
+tableGroup.add(workMesh);
+const border = new THREE.LineSegments(new THREE.EdgesGeometry(workGeo),
+    new THREE.LineBasicMaterial({ color:0x3fb950 }));
+border.position.y = 0.79;
+tableGroup.add(border);
+
+// 円形ワーク（φ200mm = radius 10units）
+const workGeoCircle = new THREE.CylinderGeometry(10, 10, 0.18, 96);
+const workMeshCircle = new THREE.Mesh(workGeoCircle, workMat);
+workMeshCircle.position.y = 0.79;
+workMeshCircle.visible = false;
+tableGroup.add(workMeshCircle);
+const circlePts = [];
+for (let i = 0; i <= 96; i++) {
+    const a = (i / 96) * Math.PI * 2;
+    circlePts.push(new THREE.Vector3(Math.cos(a) * 10, 0, Math.sin(a) * 10));
+}
+const borderCircle = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(circlePts),
+    new THREE.LineBasicMaterial({ color:0x3fb950 }));
+borderCircle.position.y = 0.79;
+borderCircle.visible = false;
+tableGroup.add(borderCircle);
+
+// ---- レーザービーム ----
+const laserBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.045, 8, 8),
+    new THREE.MeshBasicMaterial({ color:0xff2200, transparent:true, opacity:0.9 }));
+laserBeam.position.set(0, 3.8, 0);
+laserBeam.visible = false;
+scene.add(laserBeam);
+
+const laserGlow = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 8, 8),
+    new THREE.MeshBasicMaterial({
+        color:0xff2200, transparent:true, opacity:0.12,
+        blending:THREE.AdditiveBlending, depthWrite:false }));
+laserGlow.position.set(0, 3.8, 0);
+laserGlow.visible = false;
+scene.add(laserGlow);
+
+const impactMesh = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24),
+    new THREE.MeshBasicMaterial({
+        color:0xffcc00, transparent:true, opacity:0.85,
+        blending:THREE.AdditiveBlending, depthWrite:false }));
+impactMesh.rotation.x = -Math.PI / 2;
+impactMesh.position.y = 0.9;
+impactMesh.visible = false;
+scene.add(impactMesh);
+
+// 初期配置を確定（板厚・形状を反映）
+applyWorkSize();
+// DOMContentLoaded後にprofile-dataタグが使えるので再度読み込む
+document.addEventListener('DOMContentLoaded', () => {
+    renderProfileList();
+    restoreCurrentSettings(); // 前回終了時の設定を自動復元（インポート内容も保持）
+});
+
+// ---- 正面ラベル（床面に平置き）----
+(function() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 512, 128);
+    ctx.font = 'bold 96px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f0c000';
+    ctx.fillText('正面', 256, 64);
+    const tex = new THREE.CanvasTexture(c);
+    const geo = new THREE.PlaneGeometry(10, 2.5);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;   // 水平に寝かせる
+    mesh.position.set(0, 0.01, 24.5);  // テーブル前端
+    tableGroup.add(mesh);
+})();
+
+// ---- 火花 ----
+const SPARK_N   = 80;
+const sparkPos  = new Float32Array(SPARK_N * 3);
+const sparkVel  = Array.from({length:SPARK_N}, () => new THREE.Vector3());
+const sparkLife = new Array(SPARK_N).fill(0);
+const sparkGeo  = new THREE.BufferGeometry();
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+const sparks = new THREE.Points(sparkGeo,
+    new THREE.PointsMaterial({
+        color:0xffaa00, size:0.13, transparent:true, opacity:0.9,
+        blending:THREE.AdditiveBlending, depthWrite:false }));
+sparks.visible = false;
+scene.add(sparks);
+
+function updateSparks() {
+    for (let i = 0; i < SPARK_N; i++) {
+        if (--sparkLife[i] <= 0) {
+            sparkPos[i*3]=0; sparkPos[i*3+1]=0.9; sparkPos[i*3+2]=0;
+            sparkVel[i].set((Math.random()-.5)*.18, Math.random()*.14+.05, (Math.random()-.5)*.18);
+            sparkLife[i] = Math.floor(Math.random()*18+8);
+        } else {
+            sparkPos[i*3]+=sparkVel[i].x;
+            sparkPos[i*3+1]+=sparkVel[i].y;
+            sparkPos[i*3+2]+=sparkVel[i].z;
+            sparkVel[i].y -= 0.007;
+        }
+    }
+    sparkGeo.attributes.position.needsUpdate = true;
+}
+
+// ============================================================
+//  サブプログラム管理
+// ============================================================
+const MAX_SUBS = 10;
+let subPrograms = []; // { oNum, name, code }
+let subCallInst = 'M98P'; // M98P | M98O | M99P | Onum
+
+function subLoad() {
+    if (subPrograms.length >= MAX_SUBS) return;
+    document.getElementById('sub-file-input').click();
+}
+
+function subFileSelected(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+        const code = ev.target.result;
+        const m = code.match(/^\s*O(\d+)/im);
+        const oNum = m ? parseInt(m[1]) : (Date.now() % 10000);
+        const idx = subPrograms.findIndex(s => s.oNum === oNum);
+        if (idx >= 0) subPrograms[idx] = { oNum, name: file.name, code };
+        else          subPrograms.push(  { oNum, name: file.name, code });
+        renderSubList();
+    };
+    reader.readAsText(file, 'UTF-8');
+    e.target.value = '';
+}
+
+function removeSub(oNum) {
+    subPrograms = subPrograms.filter(s => s.oNum !== oNum);
+    renderSubList();
+}
+
+function renderSubList() {
+    const list = document.getElementById('sub-list');
+    if (subPrograms.length === 0) {
+        list.innerHTML = '<div id="sub-empty">サブなし</div>';
+    } else {
+        list.innerHTML = subPrograms.map(s => `
+            <div class="sub-item">
+                <span class="sub-onum">O${String(s.oNum).padStart(4,'0')}</span>
+                <span class="sub-fname" title="${s.name}">${s.name}</span>
+                <button class="sub-del" onclick="removeSub(${s.oNum})" title="削除">✕</button>
+            </div>`).join('');
+    }
+    document.getElementById('btn-sub-add').disabled = subPrograms.length >= MAX_SUBS;
+}
+
+// ============================================================
+//  G コードパーサー（M98/M99 サブルーチン対応）
+// ============================================================
+// G02/G03 円弧補間: Gコード空間(mm)で計算→ノードに追加
+function arcNodes(x1, y1, x2, y2, r, cw, sx, sy, nz, laserOn, feed, lineIdx, nodes, airOn, scribe) {
+    const rAbs = Math.abs(r);
+    const dx = x2 - x1, dy = y2 - y1;
+    const d2 = dx*dx + dy*dy;
+    const d  = Math.sqrt(d2);
+    if (d < 1e-9 || rAbs < d/2 - 1e-4) return; // 無効
+
+    const h  = Math.sqrt(Math.max(0, rAbs*rAbs - d2/4));
+    const mx = (x1+x2)/2, my = (y1+y2)/2;
+
+    // 中心の向き: R>0かつCW、またはR<0かつCCW → 始点→終点の右側
+    const useRight = (r > 0) === cw;
+    const cx = mx + h * (useRight ?  dy/d : -dy/d);
+    const cy = my + h * (useRight ? -dx/d :  dx/d);
+
+    let a1 = Math.atan2(y1-cy, x1-cx);
+    let a2 = Math.atan2(y2-cy, x2-cx);
+    let span = cw ? (a1-a2) : (a2-a1);
+    if (span <= 0) span += Math.PI*2;
+    if (span < 1e-9) span = Math.PI*2; // フル円
+
+    const steps = Math.max(4, Math.ceil(span / (Math.PI/36))); // 5°刻み
+    for (let i = 1; i <= steps; i++) {
+        const angle = cw ? a1 - span*(i/steps) : a1 + span*(i/steps);
+        const gx = cx + rAbs*Math.cos(angle);
+        const gy = cy + rAbs*Math.sin(angle);
+        nodes.push({ x:sx*gx/10, z:sy*gy/10, zH:nz, laser:laserOn, feed, air:airOn,
+                     scribe: scribe || 0, lineIdx: i===steps ? lineIdx : -1 });
+    }
+}
+
+function parseGcode(text) {
+    const subMap = new Map(subPrograms.map(s => [s.oNum, s.code]));
+    const nodes  = [{ x:0, z:0, zH:0, laser:false, feed:9999, lineIdx:-1 }];
+    const state  = { curX:0, curY:0, curZ:0, curFeed:500, laserState:false, hasMCode:false, airState:false, pauseNext:false, scribe:0 };
+    parseBlock(text.split('\n'), subMap, 0, state, nodes);
+    return nodes;
+}
+
+function parseBlock(rawLines, subMap, depth, state, nodes) {
+    if (depth > 8) throw new Error('サブプログラム ネスト上限(8)を超えました');
+    const sx = axisDefs.X.invert ? 1 : -1;
+    const sy = axisDefs.Y.invert ? 1 :  1;
+
+    for (let i = 0; i < rawLines.length; i++) {
+        let line = rawLines[i].replace(/;.*$/, '').replace(/\(.*?\)/g, '').trim().toUpperCase();
+        if (!line) continue;
+        // Oナンバー行：Onum モードではサブ呼出し、それ以外はスキップ
+        if (/^O\d+/.test(line)) {
+            if (subCallInst === 'Onum' && depth === 0) {
+                const oMatch = line.match(/^O(\d+)/);
+                if (oMatch) {
+                    const pNum   = parseInt(oMatch[1]);
+                    const tok2   = {};
+                    const re2    = /([A-Z])(-?\d+\.?\d*)/g; let m2;
+                    while ((m2 = re2.exec(line)) !== null) tok2[m2[1]] = parseFloat(m2[2]);
+                    const repeat = tok2.L !== undefined ? Math.max(1, Math.round(tok2.L)) : 1;
+                    if (subMap.has(pNum)) {
+                        const subLines = subMap.get(pNum).split('\n');
+                        for (let r = 0; r < repeat; r++)
+                            parseBlock(subLines, subMap, depth + 1, state, nodes);
+                    }
+                }
+            }
+            continue;
+        }
+
+        const tok = {};
+        const re  = /([A-Z])(-?\d+\.?\d*)/g;
+        let m;
+        while ((m = re.exec(line)) !== null) tok[m[1]] = parseFloat(m[2]);
+
+        if (tok.M !== undefined) {
+            const mc = Math.round(tok.M);
+            if (mc === 99) return; // M99: サブから復帰（固定）
+            // サブ呼出し（形式別）
+            const isCall =
+                (subCallInst === 'M98P' && mc === 98 && tok.P !== undefined) ||
+                (subCallInst === 'M98O' && mc === 98 && tok.O !== undefined) ||
+                (subCallInst === 'M99P' && mc === 99 && tok.P !== undefined);
+            if (isCall) {
+                const pNum   = Math.round(subCallInst === 'M98O' ? tok.O : tok.P);
+                const repeat = tok.L !== undefined ? Math.max(1, Math.round(tok.L)) : 1;
+                if (!subMap.has(pNum))
+                    throw new Error(`サブプログラム O${String(pNum).padStart(4,'0')} が登録されていません`);
+                const subLines = subMap.get(pNum).split('\n');
+                for (let r = 0; r < repeat; r++)
+                    parseBlock(subLines, subMap, depth + 1, state, nodes);
+                continue;
+            }
+            if (mc === 0) { state.pauseNext = true; state.pauseLineIdx = depth === 0 ? i : -1; continue; } // M00 は常に一時停止
+            // M35/M36/M37 = スクライブ条件1/2/3（固定）— M32/M33/M34（通常切断条件）まで継続
+            if (mc >= 35 && mc <= 37) { state.scribe = mc - 34; continue; }
+            if (mc >= 32 && mc <= 34) { state.scribe = 0; continue; } // 通常切断に復帰
+            const act = getMcodeAction(mc);
+            if (act === 'laser_on')  { state.laserState = true;  state.hasMCode = true; }
+            if (act === 'laser_off') { state.laserState = false; state.hasMCode = true; }
+            if (act === 'air_on')    { state.airState   = true; }
+            if (act === 'air_off')   { state.airState   = false; }
+            if (act === 'pause')     { state.pauseNext  = true; }
+            if (act === 'prog_end')  { return; }
+        }
+        if (tok.S !== undefined && tok.M === undefined) {
+            state.laserState = tok.S > 0; state.hasMCode = true;
+        }
+        if (tok.F !== undefined) state.curFeed = tok.F;
+
+        if (state.pauseNext && tok.G !== undefined) {
+            const last = nodes[nodes.length - 1];
+            nodes.push({ x:last.x, z:last.z, zH:last.zH ?? 0, laser:false, feed:9999, air:state.airState, pause:true, lineIdx: state.pauseLineIdx ?? -1 });
+            state.pauseNext = false;
+        }
+        if (tok.G !== undefined) {
+            const g  = Math.round(tok.G);
+            const nx = tok.X !== undefined ? tok.X : state.curX;
+            const ny = tok.Y !== undefined ? tok.Y : state.curY;
+            const nz = tok.Z !== undefined ? tok.Z : state.curZ;
+            if (tok.F !== undefined) state.curFeed = tok.F;
+
+            // Z < -5mm → ノズルが板表面を下回る（Z0=板上面+5mm基準）
+            if (nz < -5) throw new Error(`Z軸接触エラー: Z${nz}mm の指令で基板内部に接触します（Z-5mm が板表面）`);
+
+            const lineIdx = depth === 0 ? i : -1;
+            if (g === 0) {
+                nodes.push({ x:sx*nx/10, z:sy*ny/10, zH:nz, laser:false, feed:9999, air:state.airState, lineIdx });
+                state.curX = nx; state.curY = ny; state.curZ = nz;
+            } else if (g === 1) {
+                const on = state.laserState;
+                const sc = state.scribe || 0;
+                // スクライブ中はプログラムF値を無視し、条件ごとの専用速度を使う
+                const fd = sc > 0 ? scribeDefs[sc-1].feed : state.curFeed;
+                nodes.push({ x:sx*nx/10, z:sy*ny/10, zH:nz, laser:on, feed:fd, air:state.airState, scribe:sc, lineIdx });
+                state.curX = nx; state.curY = ny; state.curZ = nz;
+            } else if (g === 2 || g === 3) {
+                if (tok.R !== undefined) {
+                    const sc = state.scribe || 0;
+                    const fd = sc > 0 ? scribeDefs[sc-1].feed : state.curFeed;
+                    arcNodes(state.curX, state.curY, nx, ny, tok.R, g===2,
+                             sx, sy, nz, state.laserState, fd, lineIdx, nodes, state.airState, sc);
+                }
+                state.curX = nx; state.curY = ny; state.curZ = nz;
+            } else if (g === 28) {
+                nodes.push({ x:0, z:0, zH:0, laser:false, feed:9999, air:state.airState, lineIdx });
+                state.curX = 0; state.curY = 0; state.curZ = 0;
+            }
+        }
+    }
+}
+
+// 再生速度倍率（1〜100）
+let speedMultiplier = 1;
+
+(function() {
+    const slider = document.getElementById('speed-slider');
+    const disp   = document.getElementById('speed-disp');
+    // スライダー値 0〜100 → 倍率 1〜100（対数スケール）
+    function sliderToMult(v) {
+        return Math.round(Math.pow(10, v / 100 * 2)); // 10^0=1 〜 10^2=100
+    }
+    function updateSlider() {
+        const m = sliderToMult(+slider.value);
+        speedMultiplier = m;
+        disp.innerText  = '×' + m;
+        const pct = +slider.value + '%';
+        slider.style.background =
+            `linear-gradient(to right, #ffa500 0%, #ffa500 ${pct}, #21262d ${pct})`;
+    }
+    slider.addEventListener('input', updateSlider);
+    updateSlider();
+})();
+
+// F値(mm/min) → 1フレームあたりのセグメント進捗
+// リアルタイム基準: F/36000（60fps × F/60秒）× 倍率
+// 基板サイズ入力の即時反映
+['work-x','work-y','work-dia','work-t'].forEach(id =>
+    document.getElementById(id).addEventListener('change', applyWorkSize));
+
+// ============================================================
+//  加工制御 状態変数
+// ============================================================
+let path = [], isProcessing = false, isPaused = false;
+let currentSegment = 0, segmentProgress = 0;
+let totalSteps = 0, stepsCompleted = 0;
+let totalMachineTime = 0;
+let elapsedMachineTime = 0;
+
+function getMcodeAction(code) {
+    const def = mcodeDefs.find(d => d.code === code);
+    return def ? def.action : 'ignore';
+}
+
+function getRapidFeed() {
+    return Math.max(1, Math.round((axisDefs.X.rapid + axisDefs.Y.rapid) / 2));
+}
+
+function feedToSpeed(f) {
+    const feed = (f >= 9000) ? getRapidFeed() : f;
+    return Math.max(0.0001, (feed / 36000) * speedMultiplier);
+}
+
+function fmtTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '—';
+    const m  = Math.floor(sec / 60);
+    const s  = Math.floor(sec % 60);
+    const ms = Math.floor((sec % 1) * 10);
+    return m > 0 ? `${m}分${String(s).padStart(2,'0')}秒` : `${s}.${ms}秒`;
+}
+
+function calcTotalTime(nodes) {
+    let t = 0;
+    const rapid = getRapidFeed();
+    for (let i = 0; i < nodes.length - 1; i++) {
+        const dx = (nodes[i+1].x - nodes[i].x) * 10;
+        const dz = (nodes[i+1].z - nodes[i].z) * 10;
+        const len = Math.sqrt(dx*dx + dz*dz);
+        const feed = nodes[i+1].feed >= 9000 ? rapid : nodes[i+1].feed;
+        t += len / feed * 60;
+    }
+    return t;
+}
+
+function setStatus(txt, mode) {
+    document.getElementById('status-text').innerText = txt;
+    const d = document.getElementById('dot');
+    d.className = 'dot' + (mode ? ' ' + mode : '');
+}
+
+function setLaserUI(on) {
+    const el = document.getElementById('laser-status');
+    el.innerText  = on ? 'ON' : 'OFF';
+    el.className  = 'cval ' + (on ? 'on' : 'off');
+}
+
+let lastHighlightedLine = -1;
+
+function buildGcodeViewer() {
+    const lines = document.getElementById('gcode-input').value.split('\n');
+    const viewer = document.getElementById('gcode-viewer');
+    viewer.innerHTML = lines.map((line, i) =>
+        `<div class="gv-line" id="gvl-${i}">` +
+        `<span class="gv-num">${i + 1}</span>` +
+        `<span class="gv-code">${line.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>` +
+        `</div>`
+    ).join('');
+    lastHighlightedLine = -1;
+}
+
+function highlightGcodeLine(idx) {
+    if (idx < 0 || idx === lastHighlightedLine) return;
+    if (lastHighlightedLine >= 0) {
+        const prev = document.getElementById('gvl-' + lastHighlightedLine);
+        if (prev) prev.classList.remove('gv-active');
+    }
+    const el = document.getElementById('gvl-' + idx);
+    if (el) {
+        el.classList.add('gv-active');
+        el.scrollIntoView({ block:'nearest' });
+    }
+    lastHighlightedLine = idx;
+}
+
+function showGcodeViewer() {
+    document.getElementById('gcode-input').style.display = 'none';
+    document.getElementById('gcode-viewer').style.display = 'block';
+}
+
+function hideGcodeViewer() {
+    document.getElementById('gcode-viewer').style.display = 'none';
+    document.getElementById('gcode-input').style.display = '';
+}
+
+function resetScene() {
+    isProcessing = false;
+    tableGroup.position.set(0, 0, 0);
+    laserBeam.visible = laserGlow.visible = impactMesh.visible = sparks.visible = false;
+    airMat.color.setHex(0x2d333b);
+    setLaserUI(false);
+    setStatus('待機中', '');
+    document.getElementById('pbar').style.width = '0%';
+    document.getElementById('pos-x').innerText  = '  0.00 mm';
+    document.getElementById('pos-y').innerText  = '  0.00 mm';
+    document.getElementById('feed-disp').innerText    = '—';
+    document.getElementById('current-line').innerText = '—';
+    drawPCBBase();
+    startBurnPath();
+    startScribePath();
+}
+
+// ============================================================
+//  パラメータ設定ダイアログ
+// ============================================================
+
+// Mコード定義（10スロット）
+const MCODE_ACTIONS = [
+    { value:'laser_on',   label:'レーザーON' },
+    { value:'laser_off',  label:'レーザーOFF' },
+    { value:'air_on',     label:'エアアシストON' },
+    { value:'air_off',    label:'エアアシストOFF' },
+    { value:'pause',      label:'一時停止' },
+    { value:'prog_end',   label:'プログラム終了' },
+    { value:'ignore',     label:'無視' },
+];
+
+let mcodeDefs = [
+    { code:3,  action:'laser_on',  memo:'レーザー照射開始' },
+    { code:5,  action:'laser_off', memo:'レーザー照射停止' },
+    { code:8,  action:'air_on',    memo:'エアアシストON' },
+    { code:9,  action:'air_off',   memo:'エアアシストOFF' },
+    { code:0,  action:'pause',     memo:'一時停止' },
+    { code:30, action:'prog_end',  memo:'プログラム終了' },
+    { code:null, action:'ignore',  memo:'' },
+    { code:null, action:'ignore',  memo:'' },
+    { code:null, action:'ignore',  memo:'' },
+    { code:null, action:'ignore',  memo:'' },
+    { code:null, action:'ignore',  memo:'' },
+];
+
+let axisDefs = {
+    X: { travel:200, maxspd:5000, rapid:3000, invert:false },
+    Y: { travel:200, maxspd:5000, rapid:3000, invert:false },
+    Z: { travel:50,  maxspd:2000, rapid:1000 },
+};
+
+function buildMcodeTable() {
+    const tbody = document.getElementById('mcode-tbody');
+    tbody.innerHTML = '';
+    mcodeDefs.forEach((def, i) => {
+        const opts = MCODE_ACTIONS.map(a =>
+            `<option value="${a.value}"${def.action===a.value?' selected':''}>${a.label}</option>`
+        ).join('');
+        tbody.innerHTML += `<tr>
+            <td><input type="number" class="p-num" id="mc-code-${i}"
+                value="${def.code ?? ''}" placeholder="—" min="0" max="999"></td>
+            <td><select class="p-sel" id="mc-act-${i}">${opts}</select></td>
+            <td><input type="text" class="p-memo" id="mc-memo-${i}" value="${def.memo}" placeholder="メモ"></td>
+        </tr>`;
+    });
+}
+
+function toggleDir(btn) {
+    btn.classList.toggle('inverted');
+    btn.textContent = btn.classList.contains('inverted') ? btn.dataset.inv : btn.dataset.norm;
+}
+
+function showDlgTab(name) {
+    ['mcode','axis','laser','profile'].forEach(t => {
+        document.getElementById('dlg-'+t).style.display       = name===t ? '' : 'none';
+        document.getElementById('tab-btn-'+t).className       = 'dlg-tab' + (name===t ? ' active' : '');
+    });
+    if (name === 'profile') renderProfileList();
+}
+
+/* ---- NCファイル 読込 / 保存 ---- */
+function ncLoad() {
+    document.getElementById('nc-file-input').click();
+}
+function ncFileSelected(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+        document.getElementById('gcode-input').value = ev.target.result;
+        document.getElementById('error-msg').textContent = '';
+        document.getElementById('error-msg').style.color = '#3fb950';
+        document.getElementById('error-msg').textContent = '✔ 読込完了: ' + file.name;
+    };
+    reader.readAsText(file, 'UTF-8');
+    e.target.value = '';
+}
+function ncSave() {
+    const text = document.getElementById('gcode-input').value;
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'program.nc';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function openHelp() {
+    document.getElementById('help-overlay').classList.add('open');
+}
+function closeHelp() {
+    document.getElementById('help-overlay').classList.remove('open');
+}
+function toggleHelpSec(hdr) {
+    hdr.classList.toggle('open');
+    const body = hdr.nextElementSibling;
+    body.classList.toggle('open');
+}
+
+function openSettings() {
+    buildMcodeTable();
+    // 軸設定を現在値で初期化
+    ['x','y','z'].forEach(ax => {
+        const k = ax.toUpperCase();
+        document.getElementById(`ax-${ax}-travel`).value = axisDefs[k].travel;
+        document.getElementById(`ax-${ax}-maxspd`).value = axisDefs[k].maxspd;
+        document.getElementById(`ax-${ax}-rapid`).value  = axisDefs[k].rapid;
+    });
+    // 方向ボタンを現在値で初期化（X・Yのみ）
+    ['x','y'].forEach(ax => {
+        const btn = document.getElementById(`ax-${ax}-dir`);
+        const inv = axisDefs[ax.toUpperCase()].invert;
+        btn.classList.toggle('inverted', inv);
+        btn.textContent = inv ? btn.dataset.inv : btn.dataset.norm;
+    });
+    document.getElementById('laser-beam-dia').value = beamDiameter.toFixed(2);
+    document.getElementById('sub-call-inst').value  = subCallInst;
+    scribeDefs.forEach((d, i) => {
+        document.getElementById(`sc-pitch-${i}`).value = d.pitch;
+        document.getElementById(`sc-feed-${i}`).value  = d.feed;
+    });
+    showDlgTab('mcode');
+    document.getElementById('settings-overlay').classList.add('open');
+}
+
+function closeSettings() {
+    document.getElementById('settings-overlay').classList.remove('open');
+}
+
+const ORIGIN_LABELS = { ul:'左上', ur:'右上', c:'中心', ll:'左下', lr:'右下', custom:'任意' };
+
+function selectOriginPreset(preset) {
+    workOriginPreset = preset;
+    ['ul','ur','c','ll','lr','custom'].forEach(k => {
+        const el = document.getElementById('op-' + k);
+        if (el) el.classList.toggle('active', k === preset);
+    });
+    const customRow = document.getElementById('origin-custom-row');
+    const lbl = document.getElementById('origin-label');
+    if (preset === 'custom') {
+        customRow.style.display = 'flex';
+        if (lbl) lbl.textContent = '任意座標';
+        applyCustomOrigin();
+    } else {
+        customRow.style.display = 'none';
+        if (lbl) lbl.textContent = ORIGIN_LABELS[preset] || '';
+        applyOriginFromPreset(preset);
+    }
+}
+
+function applyOriginFromPreset(preset) {
+    const hw = workW / 2, hh = workH / 2;
+    if      (preset === 'ul') { workOriginX = -hw; workOriginY = -hh; }
+    else if (preset === 'ur') { workOriginX =  hw; workOriginY = -hh; }
+    else if (preset === 'll') { workOriginX = -hw; workOriginY =  hh; }
+    else if (preset === 'lr') { workOriginX =  hw; workOriginY =  hh; }
+    else                      { workOriginX =  0;  workOriginY =  0;  }
+    const ox = document.getElementById('work-origin-x');
+    const oy = document.getElementById('work-origin-y');
+    if (ox) ox.value = workOriginX;
+    if (oy) oy.value = workOriginY;
+}
+
+function applyCustomOrigin() {
+    workOriginX = parseFloat(document.getElementById('work-origin-x').value) || 0;
+    workOriginY = parseFloat(document.getElementById('work-origin-y').value) || 0;
+}
+
+function readSettingsFromUI() {
+    // Mコード
+    mcodeDefs = mcodeDefs.map((_, i) => {
+        const codeVal = document.getElementById(`mc-code-${i}`).value;
+        return {
+            code:   codeVal !== '' ? parseInt(codeVal) : null,
+            action: document.getElementById(`mc-act-${i}`).value,
+            memo:   document.getElementById(`mc-memo-${i}`).value,
+        };
+    });
+    // 軸設定
+    ['x','y','z'].forEach(ax => {
+        const k = ax.toUpperCase();
+        const prev = axisDefs[k];
+        axisDefs[k] = {
+            travel: parseFloat(document.getElementById(`ax-${ax}-travel`).value) || 200,
+            maxspd: parseFloat(document.getElementById(`ax-${ax}-maxspd`).value) || 5000,
+            rapid:  parseFloat(document.getElementById(`ax-${ax}-rapid`).value) || 3000,
+            invert: prev.invert || false,
+        };
+    });
+    ['x','y'].forEach(ax => {
+        axisDefs[ax.toUpperCase()].invert =
+            document.getElementById(`ax-${ax}-dir`).classList.contains('inverted');
+    });
+    beamDiameter = Math.max(0.01, parseFloat(document.getElementById('laser-beam-dia').value) || 0.10);
+    subCallInst  = document.getElementById('sub-call-inst').value;
+    scribeDefs = scribeDefs.map((d, i) => ({
+        pitch: Math.max(0.01, parseFloat(document.getElementById(`sc-pitch-${i}`).value) || d.pitch),
+        feed:  Math.max(1, parseFloat(document.getElementById(`sc-feed-${i}`).value) || d.feed)
+    }));
+}
+
+function applySettings() {
+    readSettingsFromUI();
+    persistCurrentSettings();
+    closeSettings();
+}
+
+// ============================================================
+//  マシンプロファイル
+// ============================================================
+const PROFILE_KEY = 'laser_machine_profiles';
+const CURRENT_KEY = 'laser_current_settings';
+let _profileFileHandle = null; // File System Access API handle
+
+// localStorage が使えない環境（data:URL等）ではメモリで代替
+const _storage = (() => {
+    try {
+        localStorage.setItem('__probe__', '1');
+        localStorage.removeItem('__probe__');
+        return localStorage;
+    } catch(e) {
+        const mem = {};
+        return {
+            getItem:    k    => mem[k] ?? null,
+            setItem:    (k,v)=> { mem[k] = v; },
+            removeItem: k    => { delete mem[k]; },
+            _isMemory: true
+        };
+    }
+})();
+
+function profilesLoad() {
+    // 1. localStorage を最優先（インポート・保存した内容を再起動後も保持）
+    try {
+        const d = _storage.getItem(PROFILE_KEY);
+        if (d) {
+            const p = JSON.parse(d);
+            if (Object.keys(p).length > 0) return p;
+        }
+    } catch(e) {}
+    // 2. HTMLに埋め込まれた初期データ（初回起動時のみ使われる）
+    try {
+        const tag = document.getElementById('profile-data');
+        if (tag) {
+            const d = JSON.parse(tag.textContent || '{}');
+            if (Object.keys(d).length > 0) return d;
+        }
+    } catch(e) {}
+    return {};
+}
+
+function profilesSave(profiles) {
+    // localStorage に保存
+    try { _storage.setItem(PROFILE_KEY, JSON.stringify(profiles)); } catch(e) {}
+    // 埋め込みタグも更新（次の「HTMLに書込保存」時に使われる）
+    const tag = document.getElementById('profile-data');
+    if (tag) tag.textContent = JSON.stringify(profiles);
+}
+
+// 現在有効な設定一式をlocalStorageに保存 → 再起動時に自動復元
+function persistCurrentSettings() {
+    try {
+        const sel = document.getElementById('profile-select');
+        _storage.setItem(CURRENT_KEY, JSON.stringify({
+            axisDefs, mcodeDefs, beamDiameter, subCallInst,
+            workOriginX, workOriginY, workOriginPreset,
+            scribeDefs,
+            machine: sel ? sel.value : ''
+        }));
+    } catch(e) {}
+}
+
+function restoreCurrentSettings() {
+    try {
+        const d = _storage.getItem(CURRENT_KEY);
+        if (!d) return;
+        const c = JSON.parse(d);
+        if (!c.axisDefs || !c.mcodeDefs) return;
+        applyProfileData(c);
+        const sel = document.getElementById('profile-select');
+        if (sel && c.machine) sel.value = c.machine;
+    } catch(e) {}
+}
+
+function saveCurrentProfile() {
+    const nameEl = document.getElementById('profile-name-input');
+    const msgEl  = document.getElementById('profile-msg');
+    const name   = nameEl.value.trim();
+    if (!name) {
+        if (msgEl) { msgEl.style.color='#f85149'; msgEl.textContent='マシン名を入力してください'; }
+        return;
+    }
+    try {
+        // ダイアログで入力中の値をまず取り込む（適用ボタンを押していなくても保存）
+        readSettingsFromUI();
+        const profiles = profilesLoad();
+        profiles[name] = {
+            axisDefs:    JSON.parse(JSON.stringify(axisDefs)),
+            mcodeDefs:   JSON.parse(JSON.stringify(mcodeDefs)),
+            beamDiameter,
+            subCallInst,
+            workOriginX,
+            workOriginY,
+            workOriginPreset,
+            scribeDefs:  JSON.parse(JSON.stringify(scribeDefs)),
+        };
+        profilesSave(profiles);
+        persistCurrentSettings();
+        renderProfileList();
+        nameEl.value = '';
+        if (msgEl) { msgEl.style.color='#3fb950'; msgEl.textContent=`「${name}」を保存しました（再起動後も保持されます）`; }
+        setTimeout(() => { if (msgEl) msgEl.textContent = ''; }, 5000);
+    } catch(err) {
+        if (msgEl) { msgEl.style.color='#f85149'; msgEl.textContent='保存失敗: ' + err.message; }
+    }
+}
+
+// プロファイルをHTMLに埋め込んで保存
+// このHTMLファイル自体をopenPickerで開き、テキストを読んでprofile-data置換して上書き
+async function saveProfilesToHtmlFile() {
+    const msgEl = document.getElementById('profile-msg');
+    try {
+        const profiles = profilesLoad();
+        if (Object.keys(profiles).length === 0) {
+            if (msgEl) { msgEl.style.color='#e3b341'; msgEl.textContent='先に💾保存でプロファイルを登録してください。'; }
+            return;
+        }
+        const json = JSON.stringify(profiles);
+
+        // File System Access API 非対応環境（Firefox・アプリ内表示等）はHTML書込みをスキップ
+        // → プロファイル自体はブラウザ内(localStorage)に保存済みなので機能はする
+        if (typeof window.showOpenFilePicker !== 'function') {
+            if (msgEl) {
+                msgEl.style.color = '#e3b341';
+                msgEl.textContent = '保存しました（この環境ではHTMLへの書込み不可。他PCへ渡す場合はJSONエクスポートを利用）';
+            }
+            setTimeout(() => { if (msgEl) msgEl.textContent = ''; }, 8000);
+            return;
+        }
+
+        // ファイルを選択（キャッシュがあれば再利用）
+        if (!_profileFileHandle) {
+            if (msgEl) { msgEl.style.color='#8b949e'; msgEl.textContent='保存先のHTMLファイル（1234.html）を選択してください...'; }
+            const [h] = await window.showOpenFilePicker({
+                types: [{ description: 'HTMLファイル', accept: {'text/html': ['.html','.htm']} }],
+                multiple: false
+            });
+            _profileFileHandle = h;
+        }
+
+        // 読み書き権限を確認・要求
+        let perm = await _profileFileHandle.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') perm = await _profileFileHandle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') throw new Error('書き込み権限がありません');
+
+        // ファイルのテキストを取得
+        const file = await _profileFileHandle.getFile();
+        let text = await file.text();
+
+        // profile-dataタグを置換（文字列分割で誤マッチ防止）
+        const OPEN  = '<scri' + 'pt id="profile-data" type="application/json">';
+        const CLOSE = '</scri' + 'pt>';
+        const pi = text.lastIndexOf(OPEN);
+        if (pi === -1) {
+            // タグがなければ </body> の直前に挿入
+            const bi = text.lastIndexOf('<' + '/body>');
+            if (bi === -1) throw new Error('</body>タグが見つかりません');
+            text = text.substring(0, bi) + OPEN + json + CLOSE + '\n' + text.substring(bi);
+        } else {
+            const pj = text.indexOf(CLOSE, pi);
+            text = text.substring(0, pi) + OPEN + json + CLOSE + (pj === -1 ? '' : text.substring(pj + CLOSE.length));
+        }
+
+        // 書き込み
+        const writable = await _profileFileHandle.createWritable();
+        await writable.write(text);
+        await writable.close();
+
+        if (msgEl) { msgEl.style.color='#3fb950'; msgEl.textContent='書込み完了。次回起動時も自動で読み込まれます。'; }
+        setTimeout(() => { if (msgEl) msgEl.textContent = ''; }, 5000);
+    } catch(e) {
+        _profileFileHandle = null;
+        if (e.name === 'AbortError') return;
+        if (msgEl) { msgEl.style.color='#f85149'; msgEl.textContent='書込み失敗: ' + e.message; }
+    }
+}
+
+// JSONファイルにエクスポート
+function exportProfilesJson() {
+    const profiles = profilesLoad();
+    const blob = new Blob([JSON.stringify(profiles, null, 2)], { type: 'application/json' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = 'laser_profiles.json'; a.click();
+    URL.revokeObjectURL(url);
+}
+
+// JSONファイルからインポート
+function importProfilesJson(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+        try {
+            const profiles = JSON.parse(e.target.result);
+            profilesSave(profiles);
+            renderProfileList();
+            // インポート後、1件だけならそのまま適用。複数なら先頭を適用
+            const names = Object.keys(profiles);
+            if (names.length > 0) {
+                loadProfile(names[0]);
+                const sel = document.getElementById('profile-select');
+                if (sel) sel.value = names[0];
+                persistCurrentSettings();
+            }
+            const msgEl = document.getElementById('profile-msg');
+            if (msgEl) { msgEl.style.color='#3fb950'; msgEl.textContent='インポート完了: ' + Object.keys(profiles).length + '件（再起動後も保持されます）'; }
+            setTimeout(() => { if (msgEl) msgEl.textContent = ''; }, 3000);
+        } catch(err) {
+            const msgEl = document.getElementById('profile-msg');
+            if (msgEl) { msgEl.style.color='#f85149'; msgEl.textContent='インポートエラー: ' + err.message; }
+        }
+        input.value = '';
+    };
+    reader.readAsText(file);
+}
+
+function applyProfileData(p) {
+    axisDefs     = p.axisDefs;
+    mcodeDefs    = p.mcodeDefs;
+    beamDiameter = p.beamDiameter ?? beamDiameter;
+    subCallInst  = p.subCallInst  ?? 'M98P';
+    workOriginX  = p.workOriginX  ?? 0;
+    workOriginY  = p.workOriginY  ?? 0;
+    const oxEl = document.getElementById('work-origin-x');
+    const oyEl = document.getElementById('work-origin-y');
+    if (oxEl) oxEl.value = workOriginX;
+    if (oyEl) oyEl.value = workOriginY;
+    workOriginPreset = p.workOriginPreset ?? 'c';
+    selectOriginPreset(workOriginPreset);
+    buildMcodeTable();
+    ['x','y','z'].forEach(ax => {
+        const k = ax.toUpperCase();
+        document.getElementById(`ax-${ax}-travel`).value = axisDefs[k].travel;
+        document.getElementById(`ax-${ax}-maxspd`).value = axisDefs[k].maxspd;
+        document.getElementById(`ax-${ax}-rapid`).value  = axisDefs[k].rapid;
+    });
+    ['x','y'].forEach(ax => {
+        const btn = document.getElementById(`ax-${ax}-dir`);
+        const inv = axisDefs[ax.toUpperCase()].invert;
+        btn.classList.toggle('inverted', inv);
+        btn.textContent = inv ? btn.dataset.inv : btn.dataset.norm;
+    });
+    document.getElementById('laser-beam-dia').value = beamDiameter.toFixed(2);
+    document.getElementById('sub-call-inst').value  = subCallInst;
+    if (p.scribeDefs) scribeDefs = p.scribeDefs.map(d => ({ pitch: d.pitch, feed: d.feed }));
+    scribeDefs.forEach((d, i) => {
+        document.getElementById(`sc-pitch-${i}`).value = d.pitch;
+        document.getElementById(`sc-feed-${i}`).value  = d.feed;
+    });
+}
+
+function loadProfile(name) {
+    const profiles = profilesLoad();
+    if (!profiles[name]) return;
+    applyProfileData(profiles[name]);
+    renderProfileList();
+    persistCurrentSettings();
+}
+
+function deleteProfile(name) {
+    if (!confirm(`"${name}" を削除しますか？`)) return;
+    const profiles = profilesLoad();
+    delete profiles[name];
+    profilesSave(profiles);
+    renderProfileList();
+}
+
+function renderProfileList() {
+    const profiles = profilesLoad();
+    const names    = Object.keys(profiles);
+    const sel = document.getElementById('profile-select');
+    if (sel) {
+        const cur = sel.value;
+        sel.innerHTML = '<option value="">— マシン選択 —</option>' +
+            names.map(n => `<option value="${n.replace(/"/g,'&quot;')}"${n===cur?' selected':''}>${n}</option>`).join('');
+    }
+    const list = document.getElementById('profile-list');
+    if (!list) return;
+    if (names.length === 0) {
+        list.innerHTML = '<div class="profile-empty">保存済みプロファイルなし</div>';
+        return;
+    }
+    list.innerHTML = names.map(n => {
+        const safe = n.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+        return `<div class="profile-item">
+            <span class="profile-item-name">${n}</span>
+            <button class="profile-del"  onclick="deleteProfile('${safe}')">✕</button>
+        </div>`;
+    }).join('');
+}
+
+function onProfileSelect(name) {
+    if (!name) return;
+    loadProfile(name);
+}
+
+// オーバーレイ外クリックで閉じる
+document.getElementById('settings-overlay').addEventListener('click', e => {
+    if (e.target === document.getElementById('settings-overlay')) closeSettings();
+});
+
+function calcTotalSteps(nodes) {
+    let t = 0;
+    for (let i = 0; i < nodes.length - 1; i++) {
+        const dx = nodes[i+1].x - nodes[i].x;
+        const dz = nodes[i+1].z - nodes[i].z;
+        const len = Math.sqrt(dx*dx + dz*dz) || 0.0001;
+        t += len / feedToSpeed(nodes[i+1].feed);
+    }
+    return t;
+}
+
+document.getElementById('run-btn').addEventListener('click', () => {
+    if (isPaused) {
+        isPaused = false;
+        isProcessing = true;
+        const btn = document.getElementById('run-btn');
+        btn.disabled = true;
+        btn.textContent = '▶ 解析・実行';
+        setStatus('加工再開...', 'moving');
+        return;
+    }
+    const errEl = document.getElementById('error-msg');
+    errEl.style.display = 'none';
+    let nodes;
+    try { nodes = parseGcode(document.getElementById('gcode-input').value); }
+    catch(e) { errEl.style.display = 'block'; errEl.innerText = 'パースエラー: ' + e.message; return; }
+    if (nodes.length < 2) { errEl.style.display = 'block'; errEl.innerText = '有効な移動コマンドが見つかりません'; return; }
+    const moves = nodes.length - 1;
+    let dist = 0;
+    for (let i = 1; i < nodes.length; i++) {
+        const dx = (nodes[i].x - nodes[i-1].x)*10;
+        const dz = (nodes[i].z - nodes[i-1].z)*10;
+        dist += Math.sqrt(dx*dx + dz*dz);
+    }
+    document.getElementById('info-moves').innerText = moves;
+    document.getElementById('info-dist').innerText  = dist.toFixed(1) + ' mm';
+    totalMachineTime = calcTotalTime(nodes);
+    document.getElementById('info-time').innerText    = fmtTime(totalMachineTime);
+    document.getElementById('info-elapsed').innerText = '0.0秒';
+
+    buildGcodeViewer();
+    showGcodeViewer();
+    path = nodes;
+    isProcessing       = true;
+    currentSegment     = 0;
+    segmentProgress    = 0;
+    stepsCompleted     = 0;
+    elapsedMachineTime = 0;
+    totalSteps         = calcTotalSteps(nodes);
+    drawPCBBase();
+    startBurnPath();
+    startScribePath();
+    tableGroup.position.set(0, 0, 0);
+    document.getElementById('run-btn').disabled = true;
+    document.getElementById('pbar').style.width = '0%';
+    setStatus('アプローチ中...', 'moving');
+    setLaserUI(false);
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+    isProcessing = false;
+    isPaused = false;
+    const btn = document.getElementById('run-btn');
+    btn.disabled = false;
+    btn.textContent = '▶ 解析・実行';
+    hideGcodeViewer();
+    resetScene();
+});
+
+function easeInOut(t) { return t < 0.5 ? 2*t*t : -1+(4-2*t)*t; }
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    // カメラトランジション
+    if (camTrans) {
+        camTrans.t = Math.min(camTrans.t + 0.025, 1);
+        const e = easeInOut(camTrans.t);
+        camPhi    = camTrans.fp + (camTrans.tp - camTrans.fp) * e;
+        camTheta  = camTrans.ft + (camTrans.tt - camTrans.ft) * e;
+        camRadius = camTrans.fr + (camTrans.tr - camTrans.fr) * e;
+        updateCam();
+        if (camTrans.t >= 1) camTrans = null;
+    }
+
+    if (isProcessing && !isPaused && path.length > 0) {
+        let timeLeft  = 1.0;
+        let finalS    = path[currentSegment];
+        let finalE    = path[currentSegment + 1];
+        let finished  = false;
+        const MAX_SUB = 2000;
+        let subCount  = 0;
+
+        while (timeLeft > 1e-9 && !finished && subCount < MAX_SUB) {
+            subCount++;
+            const s = path[currentSegment];
+            const e = path[currentSegment + 1];
+            if (!e) { finished = true; break; }
+            finalS = s; finalE = e;
+            const dx  = e.x - s.x;
+            const dz  = e.z - s.z;
+            const len = Math.sqrt(dx*dx + dz*dz) || 0.0001;
+            const spd = feedToSpeed(e.feed);
+            const timeForSeg  = len / spd;
+            const remaining   = 1 - segmentProgress;
+            const canAdvance  = timeLeft / timeForSeg;
+            const actualAdvance = Math.min(canAdvance, remaining);
+            if (canAdvance >= remaining) {
+                segmentProgress = 1;
+                timeLeft -= remaining * timeForSeg;
+            } else {
+                segmentProgress += canAdvance;
+                timeLeft = 0;
+            }
+            const feed = e.feed >= 9000 ? getRapidFeed() : e.feed;
+            elapsedMachineTime += (len * 10 * actualAdvance) / feed * 60;
+            tableGroup.position.x = THREE.MathUtils.lerp(s.x, e.x, segmentProgress) - workOriginX / 10;
+            tableGroup.position.z = THREE.MathUtils.lerp(s.z, e.z, segmentProgress) - workOriginY / 10;
+            if (e.laser) {
+                if (e.scribe) {
+                    // スクライブ：連続線ではなくピッチ間隔のドットを描画
+                    if (prevScribeLx === null) {
+                        // 最初のドットはセグメント始点（原点オフセット込み）に打つ
+                        prevScribeLx = -(s.x - workOriginX / 10);
+                        prevScribeLz = -(s.z - workOriginY / 10);
+                        scribeCarry = 0;
+                        drawScribeDot(prevScribeLx, prevScribeLz, scribeDefs[e.scribe - 1].pitch);
+                    }
+                    recordScribe(scribeDefs[e.scribe - 1].pitch);
+                    startBurnPath();
+                } else {
+                    if (prevBurnPx === null) {
+                        // 始点も原点オフセット込みで初期化（オフセット無視だと開始時に斜め線が入る）
+                        const _init = localToCanvas(-(s.x - workOriginX / 10), -(s.z - workOriginY / 10));
+                        prevBurnPx = _init.px; prevBurnPy = _init.py;
+                    }
+                    recordBurn();
+                    startScribePath();
+                }
+            } else {
+                startBurnPath();
+                startScribePath();
+            }
+            if (segmentProgress >= 1) {
+                if (e.pause) {
+                    isPaused = true;
+                    isProcessing = false;
+                    currentSegment++;
+                    segmentProgress = 0;
+                    setStatus('一時停止中 (M00)', 'moving');
+                    const btn = document.getElementById('run-btn');
+                    btn.disabled = false;
+                    btn.textContent = '▶ 再開';
+                    break;
+                }
+                currentSegment++; segmentProgress = 0;
+            }
+        }
+
+        stepsCompleted++;
+
+        if (finished) {
+            isProcessing = false;
+            laserBeam.visible = laserGlow.visible = impactMesh.visible = sparks.visible = false;
+            startBurnPath();
+            startScribePath();
+            zAxisGroup.position.y = boardTopY + 0.5;
+            const defGap = 0.5;
+            laserBeam.scale.y = defGap / 8; laserGlow.scale.y = defGap / 8;
+            laserBeam.position.y = boardTopY + defGap / 2;
+            laserGlow.position.y = boardTopY + defGap / 2;
+            const runBtn = document.getElementById('run-btn');
+            runBtn.disabled = false;
+            runBtn.textContent = '▶ 解析・実行';
+            hideGcodeViewer();
+            document.getElementById('pbar').style.width = '100%';
+            document.getElementById('feed-disp').innerText = '—';
+            document.getElementById('current-line').innerText = '完了';
+            document.getElementById('info-elapsed').innerText = fmtTime(elapsedMachineTime);
+            setStatus('加工完了 ✓', '');
+            enterTopDown();
+            setLaserUI(false);
+        } else {
+            const airOn   = finalE ? !!finalE.air  : false;
+            airMat.color.setHex(airOn ? 0x388bfd : 0x2d333b);
+            const laserOn = finalE ? finalE.laser : false;
+            const curZmm = THREE.MathUtils.lerp(finalS.zH ?? 0, finalE.zH ?? 0, segmentProgress);
+            zAxisGroup.position.y = boardTopY + (curZmm + 5) / 10;
+            const beamGap = Math.max(0.001, zAxisGroup.position.y - boardTopY);
+            laserBeam.scale.y = beamGap / 8;
+            laserGlow.scale.y = beamGap / 8;
+            laserBeam.position.y = boardTopY + beamGap / 2;
+            laserGlow.position.y = boardTopY + beamGap / 2;
+            laserBeam.visible = laserGlow.visible = impactMesh.visible = sparks.visible = laserOn;
+            if (laserOn) {
+                setStatus(finalE.scribe ? `スクライブ加工中（条件${finalE.scribe}）` : 'レーザー照射・切断中', 'active');
+                setLaserUI(true);
+                updateSparks();
+                laserBeam.material.opacity = 0.75 + Math.random() * 0.25;
+                laserGlow.material.opacity = 0.07 + Math.random() * 0.10;
+                document.getElementById('feed-disp').innerText = finalE.feed + ' mm/min';
+            } else {
+                setStatus(finalE.feed >= 9000 ? '早送り移動中' : '位置決め移動中', 'moving');
+                setLaserUI(false);
+                document.getElementById('feed-disp').innerText = finalE.feed >= 9000
+                    ? getRapidFeed() + ' mm/min (G00)' : finalE.feed + ' mm/min';
+            }
+            if (finalE.lineIdx >= 0) {
+                const lines = document.getElementById('gcode-input').value.split('\n');
+                document.getElementById('current-line').innerText =
+                    'L' + (finalE.lineIdx+1) + ': ' + (lines[finalE.lineIdx]||'').trim().substring(0, 26);
+                highlightGcodeLine(finalE.lineIdx);
+            }
+            document.getElementById('pbar').style.width =
+                Math.min(stepsCompleted / totalSteps * 100, 100).toFixed(1) + '%';
+            document.getElementById('info-elapsed').innerText = fmtTime(elapsedMachineTime);
+        }
+
+        document.getElementById('pos-x').innerText = (-tableGroup.position.x * 10 - workOriginX).toFixed(2) + ' mm';
+        document.getElementById('pos-y').innerText = (-tableGroup.position.z * 10 - workOriginY).toFixed(2) + ' mm';
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+});
+
+animate();
+</script><script id="profile-data" type="application/json">{"SL":{"axisDefs":{"X":{"travel":200,"maxspd":5000,"rapid":3000,"invert":false},"Y":{"travel":200,"maxspd":5000,"rapid":3000,"invert":false},"Z":{"travel":50,"maxspd":2000,"rapid":1000}},"mcodeDefs":[{"code":3,"action":"laser_on","memo":"レーザー照射開始"},{"code":5,"action":"laser_off","memo":"レーザー照射停止"},{"code":8,"action":"air_on","memo":"エアアシストON"},{"code":9,"action":"air_off","memo":"エアアシストOFF"},{"code":30,"action":"prog_end","memo":"プログラム終了"},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""}],"beamDiameter":0.1,"subCallInst":"M98P"},"SL2":{"axisDefs":{"X":{"travel":400,"maxspd":5000,"rapid":3000,"invert":false},"Y":{"travel":400,"maxspd":5000,"rapid":3000,"invert":false},"Z":{"travel":50,"maxspd":2000,"rapid":1000,"invert":false}},"mcodeDefs":[{"code":75,"action":"laser_on","memo":"レーザー照射開始"},{"code":76,"action":"laser_off","memo":"レーザー照射停止"},{"code":8,"action":"air_on","memo":"エアアシストON"},{"code":9,"action":"air_off","memo":"エアアシストOFF"},{"code":30,"action":"prog_end","memo":"プログラム終了"},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""},{"code":null,"action":"ignore","memo":""}],"beamDiameter":0.1,"subCallInst":"M98P"}}</script>
+</body></html>
