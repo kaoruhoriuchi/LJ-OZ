@@ -1258,7 +1258,7 @@ body.morning-mode .time-header{
             ☁ クラウド
         </button>
 
-        <div style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;position:relative;">
+<div style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;position:relative;">
             <button onclick="reloadFromFile()" title="共有ファイルから最新データを取得">↺ 更新</button>
             <span id="reloadStatus" style="display:none;background:#16a34a;color:#fff;font-size:24px;font-weight:bold;padding:12px 24px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.3);white-space:nowrap;z-index:9999;pointer-events:none;"></span>
         </div>
@@ -2353,7 +2353,7 @@ function commitCurrentDay(){
        CSV実績バーは start/end がプレースホルダー(0)のため重複チェック対象外 → 全件保持 */
     const _seen = new Set();
     allTasks[key] = tasks.filter(t => {
-        if(t.row < 2) return false;
+        if(t.row < 3) return false;
         if(t._csvImported) return true;   /* CSV実績バーは重複チェックなしで全件保持 */
         const k = `${t.row}_${t.start}_${t.end}`;
         if(_seen.has(k)) return false;
@@ -2362,7 +2362,7 @@ function commitCurrentDay(){
     });
 
     /* シフトタスクは常に保存（キャリーフォワードを確実に機能させるため） */
-    allShiftTasks[key] = tasks.filter(t => t.row <= 1).map(t=>({...t}));
+    allShiftTasks[key] = tasks.filter(t => t.row <= 2).map(t=>({...t}));
 
     /* 備考は変更があった日のみ保存（スパース構造を維持して引き継ぎを正常動作させる） */
     if(remarksModifiedToday){
@@ -2606,11 +2606,12 @@ function getMachineName(m){
     return isDivider(m) ? m.name : (m || "");
 }
 
-/* 視覚行リストを生成（シフト=先頭2行、区分=1行、装置=計画+実績の2行） */
+/* 視覚行リストを生成（シフト=先頭3行、区分=1行、装置=計画+実績の2行） */
 function buildRowMap(){
     const rows = [
         { type:"shift", sub:0, label:"シフト" },
-        { type:"shift", sub:1, label:"" }
+        { type:"shift", sub:1, label:"" },
+        { type:"shift", sub:2, label:"" }
     ];
     machines.forEach((m, i)=>{
         if(isDivider(m)){
@@ -2623,9 +2624,9 @@ function buildRowMap(){
     return rows;
 }
 
-/* machines配列インデックス → 視覚行の先頭インデックス（row 0,1 はシフト行） */
+/* machines配列インデックス → 視覚行の先頭インデックス（row 0,1,2 はシフト行） */
 function getVisualRowStart(machinesIdx){
-    let row = 2;
+    let row = 3;
     for(let i = 0; i < machinesIdx; i++){
         row += isDivider(machines[i]) ? 1 : 2;
     }
@@ -2808,8 +2809,8 @@ function createGrid(){
                 /* sub:0 のみラベルを出す（2行分の高さで span） */
                 const label = document.createElement("div");
                 label.className = "row-label shift-label";
-                label.style.height  = `${rowHeight * 2}px`;
-                label.style.gridRow = "span 2";
+                label.style.height  = `${rowHeight * 3}px`;
+                label.style.gridRow = "span 3";
                 label.innerText     = "シフト";
                 gantt.appendChild(label);
             }
@@ -3501,7 +3502,7 @@ function enableDrag(bar, task, horizontalOnly){
         "mouseup",
         ()=>{
 
-        if(dragging && task.row <= 1) shiftModifiedToday = true;
+        if(dragging && task.row <= 2) shiftModifiedToday = true;
         dragging = false;
 
     });
@@ -3642,7 +3643,7 @@ function enableResize(bar,task){
         "mouseup",
         ()=>{
 
-        if(leftResize && task.row <= 1) shiftModifiedToday = true;
+        if(leftResize && task.row <= 2) shiftModifiedToday = true;
         leftResize = false;
 
     });
@@ -3706,7 +3707,7 @@ function enableResize(bar,task){
         "mouseup",
         ()=>{
 
-        if(rightResize && task.row <= 1) shiftModifiedToday = true;
+        if(rightResize && task.row <= 2) shiftModifiedToday = true;
         rightResize = false;
 
     });
@@ -3947,7 +3948,7 @@ function getPersonViewEntries(){
     const rowMap = buildRowMap();
     const entries = [];
     tasks.forEach((task, index)=>{
-        if(task.row <= 1) return;
+        if(task.row <= 2) return;
         const ri = rowMap[task.row];
         if(!ri || ri.type === "divider") return;
         /* 「A・B・C」形式の文字列を個別名に分割するヘルパー */
@@ -4262,7 +4263,7 @@ function saveTaskDialog(){
     editingTask.color     = selectedColor;
     editingTask.textColor = selectedTextColor;
 
-    if(editingTask.row <= 1) shiftModifiedToday = true;
+    if(editingTask.row <= 2) shiftModifiedToday = true;
 
     const _saveRowInfo = buildRowMap()[editingTask.row];
     const _isPlanRow   = _saveRowInfo && _saveRowInfo.type === "plan";
@@ -4622,7 +4623,7 @@ function deleteTask(){
     const task = tasks[selectedTaskIndex];
     if(!task) return;
 
-    if(task.row <= 1) shiftModifiedToday = true;
+    if(task.row <= 2) shiftModifiedToday = true;
 
     /* 計画行を削除する場合、対応する実績行のテキスト（担当者バー）も削除 */
     const rowMap = buildRowMap();
@@ -5072,6 +5073,27 @@ function diagnoseActuals(){
    実績行にある「_csvImported でも _fromPlan でもないタスク」のうち、
    対応する計画バーが同じ日に存在するものを自動生成テキストと判定して
    _fromPlan:true を付与する。                                         */
+
+/* シフト行が2段→3段に増えた際、機械タスクの row を +1 ずらす一回限りのマイグレーション。
+   localStorage のフラグで二度実行されないよう管理する。 */
+function _migrateShift3Rows(){
+    /* allTasks に row 3 以上のタスクが存在する = 旧フォーマット（機械タスクが row 2 起点）
+       新フォーマットでは allTasks の最小行は 4（シフト3行 + 区分1行）。
+       row === 3 は旧フォーマットで DL1 計画行が入る行番号。
+       このチェックは移行後に row=3 がなくなるため冪等（二度実行されない）。 */
+    const needsMigration = Object.values(allTasks).some(arr =>
+        Array.isArray(arr) && arr.some(t => t.row >= 2 && t.row <= 3)
+    );
+    if(!needsMigration) return;
+    /* allTasks の各エントリを row +1 ずらす。
+       tasks は loadDay により allTasks[currentKey] と同一オブジェクト参照を持つため
+       allTasks の変更が tasks にも自動的に反映される。tasks への二重加算はしない。 */
+    Object.keys(allTasks).forEach(dk => {
+        if(!Array.isArray(allTasks[dk])) return;
+        allTasks[dk].forEach(t => { if(t.row >= 2) t.row += 1; });
+    });
+}
+
 function _migrateFromPlanFlag(){
     const rMap = buildRowMap();
 
@@ -5769,6 +5791,8 @@ function applyLoadedData(data){
 
     loadDay(getCurrentKey());  /* loadDay内でCSVタスクも復元済み */
 
+    /* シフト3段化に伴う row +1 マイグレーション（旧データのみ、一回限り） */
+    if(typeof _migrateShift3Rows === 'function') _migrateShift3Rows();
     /* 既存データの _fromPlan マイグレーション（フラグ未付与の自動生成テキストを識別） */
     if(typeof _migrateFromPlanFlag === 'function') _migrateFromPlanFlag();
 
@@ -6504,30 +6528,35 @@ async function newFiscalYear(){
         });
         const pairs = [];
         for(const grp of Object.values(groups)){
-            /* 開始系(着手・再開)と終了系(完了・中断)を時刻順に並べる */
-            const starts = grp.filter(r=>_START_TYPES.includes(r["作業区分"]))
-                              .sort((a,b)=>_toMs(a["作業開始・終了時間"])-_toMs(b["作業開始・終了時間"]));
-            const ends   = grp.filter(r=>_END_TYPES.includes(r["作業区分"]))
-                              .sort((a,b)=>_toMs(a["作業開始・終了時間"])-_toMs(b["作業開始・終了時間"]));
-            const n = Math.min(starts.length, ends.length);
-            for(let i=0;i<n;i++){
-                const s=starts[i], e=ends[i];
-                pairs.push({
-                    machine:     s["加工機名"],  lot:         s["製造Lot"],
-                    customer:    s["得意先"],    product:     s["品名"],
-                    orderQty:    s["受注数"],    actualQty:   e["実績数"],
-                    process:     s["工程略称"],  assignee:    s["担当者名"],
-                    endAssignee: e["担当者名"],
-                    startMs:     _toMs(s["作業開始・終了時間"]),
-                    endMs:       _toMs(e["作業開始・終了時間"]),
-                    _live:       false,
-                    _startType:  s["作業区分"],  /* "加工着手" or "加工再開" */
-                    _endType:    e["作業区分"],  /* "加工完了" or "加工中断" */
-                });
+            /* 時系列順にイベントをたどり、完了が来たとき同一担当者の直前着手を対応させる。
+               前日からの繰り越し完了（着手なし）はスキップし、インデックスずれを防ぐ。 */
+            const sorted = grp.slice().sort((a,b)=>_toMs(a["作業開始・終了時間"])-_toMs(b["作業開始・終了時間"]));
+            const openStarts = [];   /* 未マッチの着手レコード */
+            for(const r of sorted){
+                if(_START_TYPES.includes(r["作業区分"])){
+                    openStarts.push(r);
+                } else if(_END_TYPES.includes(r["作業区分"])){
+                    if(openStarts.length === 0) continue;  /* 着手なし完了（前日繰り越し）→スキップ */
+                    /* 同一担当者の着手を優先、なければ最古の着手 */
+                    const sameIdx = openStarts.findIndex(s => s["担当者名"] === r["担当者名"]);
+                    const idx = sameIdx >= 0 ? sameIdx : 0;
+                    const s = openStarts.splice(idx, 1)[0];
+                    pairs.push({
+                        machine:     s["加工機名"],  lot:         s["製造Lot"],
+                        customer:    s["得意先"],    product:     s["品名"],
+                        orderQty:    s["受注数"],    actualQty:   r["実績数"],
+                        process:     s["工程略称"],  assignee:    s["担当者名"],
+                        endAssignee: r["担当者名"],
+                        startMs:     _toMs(s["作業開始・終了時間"]),
+                        endMs:       _toMs(r["作業開始・終了時間"]),
+                        _live:       false,
+                        _startType:  s["作業区分"],
+                        _endType:    r["作業区分"],
+                    });
+                }
             }
-            /* 開始のみで終了レコードがない → ライブバー */
-            for(let i=ends.length; i<starts.length; i++){
-                const s=starts[i];
+            /* 未マッチの着手 → ライブバー */
+            for(const s of openStarts){
                 pairs.push({
                     machine:    s["加工機名"],  lot:      s["製造Lot"],
                     customer:   s["得意先"],    product:  s["品名"],
@@ -6548,7 +6577,7 @@ async function newFiscalYear(){
     /* ===== 古い誤マッチキャッシュを一度だけ強制クリア ===== */
     (function(){
         const _VER_KEY = "gantt-csv-cache-ver";
-        const _CURRENT_VER = "3";   /* _prevCompleted再検証ロジック追加に合わせてバージョンアップ */
+        const _CURRENT_VER = "4";   /* _pairRows担当者優先マッチング方式に変更 */
         if(localStorage.getItem(_VER_KEY) !== _CURRENT_VER){
             localStorage.removeItem("gantt-csv-tasks");
             localStorage.removeItem("gantt-csv-tasks-usp");
@@ -8833,6 +8862,7 @@ setInterval(()=>{
     })) return;
     goToToday();
 }, 5 * 60 * 1000);
+
 
 </script>
 

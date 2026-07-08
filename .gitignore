@@ -1,0 +1,12 @@
+# データファイル（個人情報を含む可能性があるため除外）
+*.json
+*.xlsx
+*.csv
+*.txt
+*.jpg
+*.png
+*.pdf
+*.lnk
+*.exe
+*.zip
+*.dxf
